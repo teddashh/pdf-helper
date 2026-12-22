@@ -101,3 +101,19 @@ test("cancellation also stops nested OCR and office processes", { skip: process.
   );
   assert.equal(fs.readFileSync(marker, "utf8"), "stopped");
 });
+
+test("a worker that exits first cannot strand a resistant descendant", { skip: process.platform === "win32" }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-group-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const marker = path.join(dir, "alive");
+  const controller = new AbortController();
+  let started;
+  await assert.rejects(runWorker("probe.py", { mode: "resistant", marker }, {
+    pyDir, signal: controller.signal, timeoutMs: 15000,
+    onProgress: () => { started = Date.now(); controller.abort(); },
+  }), { code: "cancelled" });
+  const elapsed = Date.now() - started;
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, 6000 - elapsed)));
+  assert.equal(fs.existsSync(marker), false);
+  assert.ok(elapsed >= 4900, "the lane must remain occupied until escalation");
+});

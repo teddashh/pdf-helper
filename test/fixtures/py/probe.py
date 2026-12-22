@@ -22,6 +22,18 @@ def handle(payload):
     if mode == "noisy":
         print("a stray print that must not break the stream")
         return {"ok": True}
+    if mode == "resistant":
+        child = subprocess.Popen([sys.executable, "-c", """
+import signal, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print('ready', flush=True)
+time.sleep(5.5)
+with open(sys.argv[1], 'w') as marker:
+    marker.write('survived')
+""", payload["marker"]], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if child.stdout.readline():
+            progress(1, "ready")
+        child.wait()
     if mode == "tree":
         child = subprocess.Popen([sys.executable, "-c", """
 import signal, sys, time
