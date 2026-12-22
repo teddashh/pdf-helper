@@ -1,0 +1,59 @@
+"use strict";
+const byId = id => document.getElementById(id);
+const labels = [...document.querySelectorAll("[data-zh]")];
+for (const label of labels) label.dataset.en = label.textContent;
+let lang = navigator.language.startsWith("zh") ? "zh" : "en";
+let entries = [];
+
+function booklet() {
+  const pages = byId("pages").valueAsNumber;
+  const valid = Number.isInteger(pages) && pages > 0 && pages <= 2000;
+  const padded = Math.ceil(pages / 4) * 4;
+  const pair = byId("binding").value === "right"
+    ? [1, padded, padded - 1, 2] : [padded, 1, 2, padded - 1];
+  document.querySelectorAll(".pair b").forEach((el, i) => {
+    el.classList.toggle("blank", !valid || pair[i] > pages);
+    el.textContent = !valid ? "–" : pair[i] <= pages ? pair[i] : lang === "zh" ? "空白" : "Blank";
+  });
+  const summary = lang === "zh" ? `共 ${padded / 4} 張紙，補 ${padded - pages} 頁空白` :
+    `Sheets: ${padded / 4} · Blank pages: ${padded - pages}`;
+  byId("summary").textContent = valid ? summary : lang === "zh" ? "請輸入 1 到 2,000 的整數" : "Enter a whole number from 1 to 2,000";
+}
+function search() {
+  const query = byId("search").value.trim().toLowerCase();
+  const matches = entries.filter(t => [t.id,t.en,t.zh,t.desc.en,t.desc.zh,t.group.en,t.group.zh]
+    .some(value => value.toLowerCase().includes(query)));
+  byId("count").textContent = matches.length + " / " + entries.length;
+  byId("empty").hidden = matches.length !== 0;
+  byId("results").replaceChildren(...matches.map(tool => {
+    const card = document.createElement("article");
+    card.className = "card";
+    for (const [tag, value] of [["small", tool.group[lang] + " · " + tool.id], ["h3", tool[lang]], ["p", tool.desc[lang]]]) {
+      const field = document.createElement(tag);
+      field.textContent = value;
+      card.append(field);
+    }
+    return card;
+  }));
+}
+function render() {
+  document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+  byId("lang").textContent = lang === "zh" ? "English" : "繁體中文";
+  for (const label of labels) label.textContent = label.dataset[lang];
+  byId("install").href = "https://github.com/teddashh/pdf-helper" +
+    (lang === "zh" ? "/blob/main/README.zh-TW.md#安裝" : "#installation");
+  booklet();
+  search();
+}
+byId("lang").onclick = () => { lang = lang === "en" ? "zh" : "en"; render(); };
+byId("search").oninput = search;
+byId("pages").oninput = booklet;
+byId("binding").onchange = booklet;
+fetch("catalogue.json").then(r => r.json()).then(data => {
+  entries = data;
+  render();
+}).catch(() => {
+  byId("empty").hidden = false;
+  byId("empty").textContent = "Reload to retry · 請重新載入目錄";
+});
+render();

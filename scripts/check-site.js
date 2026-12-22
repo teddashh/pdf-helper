@@ -1,0 +1,62 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const express = require("express");
+const { once } = require("node:events");
+const { chromium } = require("playwright");
+const { TOOLS } = require("../lib/doctools/registry");
+
+async function checkSite() {
+  const app = express();
+  app.use("/pdf-helper", express.static("_site"));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  const url = process.env.PAGES_URL || `http://127.0.0.1:${address.port}/pdf-helper/`;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ locale: "en-US" });
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("response", r => { if (r.status() >= 400) errors.push(r.url()); });
+    page.on("requestfailed", r => errors.push(r.url()));
+    page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 920 });
+      await page.goto(url);
+      await page.waitForSelector("article");
+      for (const locale of ["en", "zh-Hant"]) {
+        assert.equal(await page.locator("html").getAttribute("lang"), locale);
+        assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
+        assert.equal(await page.locator("article").count(), TOOLS.length);
+        const invalid = await page.locator('a[href^="#"]').evaluateAll(links =>
+          links.map(el => el.getAttribute("href")).filter(href => !globalThis.document.querySelector(href)));
+        assert.deepEqual(invalid, []);
+        if (process.env.SCREENSHOTS) {
+          await page.screenshot({ path: `${process.env.SCREENSHOTS}/site-${width}-${locale}.png` });
+        }
+        await page.fill("#search", "pdf-merge");
+        assert.equal(await page.locator("article").count(), 1);
+        await page.fill("#search", "不存在-0");
+        assert(await page.isVisible("#empty"));
+        await page.fill("#search", "");
+        await page.click("#lang");
+      }
+      await page.fill("#pages", "8");
+      assert.deepEqual(await page.locator(".pair b").allTextContents(), ["8", "1", "2", "7"]);
+      await page.selectOption("#binding", "right");
+      assert.deepEqual(await page.locator(".pair b").allTextContents(), ["1", "8", "7", "2"]);
+      await page.fill("#pages", "10");
+      assert.deepEqual(await page.locator(".pair b").allTextContents(), ["1", "Blank", "Blank", "2"]);
+      await page.fill("#pages", "0");
+      assert.match(await page.textContent("#summary"), /whole number/);
+      console.log(width, "px, both languages verified");
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+checkSite().catch(error => { console.error(error); process.exit(1); });

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Browse PDF Helper tools and preview a booklet. 在自己的電腦整理 PDF、比對掃描檔與排版小冊。">
+  <title>PDF Helper</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="teams.css">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="appbar">
+    <span class="brand">PDF Helper</span>
+    <span class="spacer"></span>
+    <a href="https://github.com/teddashh/pdf-helper">GitHub</a>
+    <button type="button" id="lang" class="lang-chip">繁體中文</button>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <div>
+        <h1 data-zh="在自己的電腦整理 PDF">Work on PDFs locally</h1>
+        <p data-zh="把雙面掃描排回正確順序，找出重複頁，再用粉紅色標出改稿的地方。">Put scans back in order, find repeated pages and highlight revisions in pink.</p>
+        <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="本機安裝">Install locally</a>
+        <a class="btn ghost" href="#catalogue" data-zh="瀏覽工具">Explore tools</a>
+        <p class="notice" data-zh="展示頁只用頁碼模擬排版，不會要求上傳檔案。">This preview uses page numbers only. No file upload is needed.</p>
+      </div>
+      <div class="card demo">
+        <h2 data-zh="試排一本小冊">Try a booklet layout</h2>
+        <div class="controls">
+          <label><span data-zh="原稿頁數">Pages</span>
+            <input class="input" id="pages" type="number" min="1" max="2000" value="10">
+          </label>
+          <label><span data-zh="裝訂邊">Binding</span>
+            <select class="input" id="binding">
+              <option value="left" data-zh="左側">Left</option>
+              <option value="right" data-zh="右側">Right</option>
+            </select>
+          </label>
+        </div>
+        <div class="sheets" aria-live="polite">
+          <div><span data-zh="首張正面">First sheet · front</span><div class="pair"><b></b><b></b></div></div>
+          <div><span data-zh="首張背面">First sheet · back</span><div class="pair"><b></b><b></b></div></div>
+        </div>
+        <output id="summary" for="pages binding"></output>
+        <small data-zh="雙面列印，沿短邊翻頁，再對摺。">Print on both sides, flip on the short edge, then fold.</small>
+      </div>
+    </section>
+    <section class="workflow">
+      <h2 data-zh="從掃描到列印">From scan to print</h2>
+      <ol>
+        <li data-zh="正反面交錯合併">Interleave fronts and backs</li>
+        <li data-zh="沿書脊拆分跨頁">Split two-page scans</li>
+        <li data-zh="預覽空白與重複頁">Review blank and repeated pages</li>
+        <li data-zh="比對兩版畫面">Compare revisions</li>
+        <li data-zh="排版成冊">Print a booklet</li>
+      </ol>
+    </section>
+    <section class="card speed">
+      <div>
+        <h2 data-zh="合併 192 頁 PDF">Merging 192 PDF pages</h2>
+        <p data-zh="暖機後交錯量測七組，耗時中位數減少 75.1%。文字、旋轉、連結、書籤與 36 dpi 畫面均一致。">Median time fell 75.1% across seven alternating pairs after warm-up. Text, rotation, links, bookmarks and 36 dpi renders matched.</p>
+        <a href="https://github.com/teddashh/pdf-helper/blob/main/scripts/benchmark_merge.py" data-zh="查看量測程式">See benchmark</a>
+      </div>
+      <div class="bars">
+        <div><span data-zh="逐頁插入">Page by page</span><strong>4,436.5 ms</strong></div>
+        <div><span data-zh="整段插入">Contiguous ranges</span><strong>1,103.5 ms</strong></div>
+      </div>
+    </section>
+    <section id="catalogue">
+      <div class="heading"><h2 data-zh="工具目錄">Tool catalogue</h2><output id="count" for="search"></output></div>
+      <label for="search" data-zh="依名稱、功能或工具 ID 搜尋">Search by name, description or tool ID</label>
+      <input class="input" type="search" id="search" autocomplete="off" placeholder="OCR, pdf-merge, 合併">
+      <p id="empty" hidden data-zh="沒有符合的工具，請試試其他關鍵字。">No matching tools. Try a different search.</p>
+      <div id="results"></div>
+    </section>
+    <footer>
+      <a href="https://github.com/teddashh/pdf-helper/blob/main/README.md">English</a>
+      <a href="https://github.com/teddashh/pdf-helper/blob/main/README.zh-TW.md">繁體中文</a>
+      <a href="https://github.com/teddashh/pdf-helper/blob/main/UPSTREAMS.md" data-zh="上游紀錄">Upstreams</a>
+    </footer>
+  </main>
+</body>
+</html>
