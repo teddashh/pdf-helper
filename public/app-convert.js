@@ -184,7 +184,8 @@
   function readOptions() {
     const values = {};
     for (const el of $("options").querySelectorAll("[data-key]")) {
-      values[el.dataset.key] = el.type === "checkbox" ? el.checked : el.value;
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue;
+      values[el.dataset.key] = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value;
     }
     return values;
   }
@@ -225,9 +226,10 @@
         const keep = readOptions();
         renderOptions();
         for (const target of $("options").querySelectorAll("[data-key]")) {
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) continue;
           const was = keep[target.dataset.key];
           if (was === undefined) continue;
-          if (target.type === "checkbox") target.checked = !!was;
+          if (target instanceof HTMLInputElement && target.type === "checkbox") target.checked = !!was;
           else target.value = was;
         }
       });
@@ -260,7 +262,7 @@
     for (const option of openOptions()) {
       if (option.type !== "number") continue;
       const input = $("options").querySelector(`[data-key="${option.key}"]`);
-      if (!input || input.value === "") continue;
+      if (!(input instanceof HTMLInputElement) || input.value === "") continue;
       const number = Number(input.value);
       if (!Number.isFinite(number)) return t("dt.number", { field: label(option) });
       if ((option.min != null && number < option.min) || (option.max != null && number > option.max)) {
@@ -309,7 +311,7 @@
   function render() {
     renderFiles();
     const available = routes();
-    $("picker").multiple = !staged.length || takesMany();
+    document.getElementById("picker").multiple = !staged.length || takesMany();
     $("step2").hidden = !staged.length;
     if (!staged.length) {
       $("options").innerHTML = "";
@@ -318,11 +320,11 @@
     if (!available.length) {
       $("formats").innerHTML = `<p class="empty">${esc(t("conv.noRoute"))}</p>`;
       $("options").innerHTML = "";
-      $("run").disabled = true;
+      document.getElementById("run").disabled = true;
       return;
     }
     $("formats").innerHTML = available.map(formatCard).join("");
-    $("run").disabled = !route();
+    document.getElementById("run").disabled = !route();
     renderOptions();
   }
 
@@ -386,7 +388,7 @@
       $("msg").textContent = invalid;
       return;
     }
-    $("run").disabled = true;
+    document.getElementById("run").disabled = true;
     $("msg").textContent = t("dt.submitting");
     try {
       const res = await fetch(`${API}/jobs`, {
@@ -402,13 +404,13 @@
       if (!res.ok) throw new Error(body.error || res.statusText);
       // The files stay staged: wanting the same document in a second format is
       // the ordinary next thought, and re-uploading it to ask would be silly.
-      for (const input of $("options").querySelectorAll('input[type="password"]')) input.value = "";
+      for (const input of $("options").querySelectorAll('input[type="password"]')) if (input instanceof HTMLInputElement) input.value = "";
       $("msg").textContent = t("dt.queued");
       refreshJobs();
     } catch (e) {
       $("msg").textContent = e.message;
     } finally {
-      $("run").disabled = false;
+      document.getElementById("run").disabled = false;
     }
   }
 
@@ -465,13 +467,14 @@
 
   // ---- wiring -------------------------------------------------------------
 
-  $("drop").addEventListener("click", () => $("picker").click());
+  $("drop").addEventListener("click", () => document.getElementById("picker").click());
   $("drop").addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
-    $("picker").click();
+    document.getElementById("picker").click();
   });
-  $("picker").addEventListener("change", (e) => {
+  document.getElementById("picker").addEventListener("change", (e) => {
+    if (!(e.target instanceof HTMLInputElement)) return;
     addFiles([...e.target.files]);
     e.target.value = "";
   });
@@ -490,16 +493,16 @@
   });
 
   $("files").addEventListener("click", (e) => {
-    const mover = e.target.closest("[data-move]");
-    if (mover) {
+    const mover = e.target instanceof Element && e.target.closest("[data-move]");
+    if (mover instanceof HTMLButtonElement) {
       const from = Number(mover.dataset.move);
       const to = from + Number(mover.dataset.by);
       if (to >= 0 && to < staged.length) [staged[from], staged[to]] = [staged[to], staged[from]];
       render();
       return;
     }
-    const button = e.target.closest("[data-drop]");
-    if (!button) return;
+    const button = e.target instanceof Element && e.target.closest("[data-drop]");
+    if (!(button instanceof HTMLButtonElement)) return;
     staged.splice(Number(button.dataset.drop), 1);
     if (!staged.length) chosen = "";
     $("msg").textContent = "";
@@ -507,17 +510,17 @@
   });
 
   $("formats").addEventListener("click", (e) => {
-    const button = e.target.closest("[data-to]");
-    if (!button) return;
+    const button = e.target instanceof Element && e.target.closest("[data-to]");
+    if (!(button instanceof HTMLButtonElement)) return;
     chosen = button.dataset.to;
     $("msg").textContent = "";
     render();
   });
 
-  $("run").addEventListener("click", run);
+  document.getElementById("run").addEventListener("click", run);
   $("jobs").addEventListener("click", async (e) => {
-    const button = e.target.closest("[data-cancel]");
-    if (!button) return;
+    const button = e.target instanceof Element && e.target.closest("[data-cancel]");
+    if (!(button instanceof HTMLButtonElement)) return;
     await fetch(`${API}/jobs/${encodeURIComponent(button.dataset.cancel)}/cancel`, { method: "POST" });
     refreshJobs();
   });
@@ -545,7 +548,7 @@
         .filter((tool) => converterIds.has(tool.id))
         .flatMap((tool) => tool.accepts || [])
     );
-    $("picker").accept = acceptList([...accepted]);
+    document.getElementById("picker").accept = acceptList([...accepted]);
     render();
     refreshJobs();
   }

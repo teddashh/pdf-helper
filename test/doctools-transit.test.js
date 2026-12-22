@@ -148,7 +148,7 @@ function collect(inputs, options = {}) {
 }
 
 function csv(result) {
-  return fs.readFileSync(result.files[0].path, "utf8").replace(/^﻿/, "").trim().split("\n");
+  return fs.readFileSync(result.files[0].path, "utf8").replace(/^\uFEFF/, "").trim().split("\n");
 }
 
 test("reads a 高鐵電子車票證明 into a claim row", async () => {
@@ -164,7 +164,7 @@ test("reads a 高鐵電子車票證明 into a claim row", async () => {
 test("writes the table as a CSV with a byte order mark for Excel", async () => {
   const result = await collect([await file([proofA()])]);
   const raw = fs.readFileSync(result.files[0].path, "utf8");
-  assert.ok(raw.startsWith("﻿"), "expected a BOM so Excel reads the Chinese");
+  assert.ok(raw.startsWith("\uFEFF"), "expected a BOM so Excel reads the Chinese");
   const lines = csv(result);
   assert.match(lines[0], /^乘車日期 \(Date\),起程站 \(From\)/);
   assert.match(lines[1], /^2024-07-13 11:31,台北,左營,,1490,71,,/);

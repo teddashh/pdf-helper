@@ -134,13 +134,14 @@
   function readOptions() {
     const values = {};
     for (const el of $("options").querySelectorAll("[data-key]")) {
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue;
       const key = el.dataset.key;
       if (el.dataset.value !== undefined) {
         // A multi-choice field is many boxes under one key, and reads back as
         // the list of the values whose box is ticked.
         const picked = values[key] || (values[key] = []);
-        if (el.checked) picked.push(el.dataset.value);
-      } else if (el.type === "checkbox") values[key] = el.checked;
+        if (el instanceof HTMLInputElement && el.checked) picked.push(el.dataset.value);
+      } else if (el instanceof HTMLInputElement && el.type === "checkbox") values[key] = el.checked;
       else values[key] = el.value;
     }
     return values;
@@ -175,10 +176,11 @@
 
   function restoreOptions(keep) {
     for (const target of $("options").querySelectorAll("[data-key]")) {
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) continue;
       const was = keep[target.dataset.key];
       if (was === undefined) continue;
-      if (target.dataset.value !== undefined) target.checked = was.includes(target.dataset.value);
-      else if (target.type === "checkbox") target.checked = !!was;
+      if (target instanceof HTMLInputElement && target.dataset.value !== undefined) target.checked = was.includes(target.dataset.value);
+      else if (target instanceof HTMLInputElement && target.type === "checkbox") target.checked = !!was;
       else target.value = was;
     }
   }
@@ -314,8 +316,8 @@
 
     if (!current) {
       document.title = t("dt.title") + " · " + t("brand.name");
-      $("back").href = "/";
-      $("back").textContent = t("dt.back");
+      document.getElementById("back").href = "/";
+      document.getElementById("back").textContent = t("dt.back");
       $("tool-name").textContent = t("dt.title");
       $("tool-desc").textContent = t("dt.intro");
       $("no-tool").textContent = t(id ? "dt.unknownTool" : "dt.pickTool");
@@ -323,8 +325,8 @@
     }
     document.title = label(current) + " · " + t("brand.name");
     const suite = catalogue.suites.find((item) => item.id === current.suite);
-    $("back").href = suite ? `/apps/${encodeURIComponent(suite.id)}` : "/";
-    $("back").textContent = suite ? `← ${label(suite)}` : t("dt.back");
+    document.getElementById("back").href = suite ? `/apps/${encodeURIComponent(suite.id)}` : "/";
+    document.getElementById("back").textContent = suite ? `← ${label(suite)}` : t("dt.back");
     $("tool-name").textContent = label(current);
     $("tool-desc").textContent = label(current.desc);
     if (custom) return;
@@ -336,7 +338,7 @@
     $("limits").innerHTML = limits
       .map((l) => `<li class="${l.level === "blocked" ? "blocked" : ""}">${esc(label(l))}</li>`)
       .join("");
-    $("run").disabled = stopped;
+    document.getElementById("run").disabled = stopped;
 
     // Some tools work on text typed into the form and take no files at all,
     // so they get no drop zone to leave sitting there unusable.
@@ -349,8 +351,8 @@
       : current.inputs
         ? label(current.inputs)
         : t("dt.accepts", { list: current.accepts.join(", ").toUpperCase() });
-    $("picker").multiple = !!current.multiple;
-    $("picker").accept = acceptList(current.accepts);
+    document.getElementById("picker").multiple = !!current.multiple;
+    document.getElementById("picker").accept = acceptList(current.accepts);
     $("msg").textContent = "";
     renderFiles();
     renderOptions();
@@ -451,7 +453,7 @@
       $("msg").textContent = invalid;
       return;
     }
-    $("run").disabled = true;
+    document.getElementById("run").disabled = true;
     $("msg").textContent = t("dt.submitting");
     try {
       const res = await fetch(`${API}/jobs`, {
@@ -467,13 +469,13 @@
       if (!res.ok) throw new Error(body.error || res.statusText);
       // Keep the source in place: inspect→change and failed→retry are ordinary
       // two-step flows. Passwords are the exception and never remain in the DOM.
-      for (const input of $("options").querySelectorAll('input[type="password"]')) input.value = "";
+      for (const input of $("options").querySelectorAll('input[type="password"]')) if (input instanceof HTMLInputElement) input.value = "";
       $("msg").textContent = t("dt.queued");
       refreshJobs();
     } catch (e) {
       $("msg").textContent = e.message;
     } finally {
-      $("run").disabled = false;
+      document.getElementById("run").disabled = false;
     }
   }
 
@@ -581,23 +583,23 @@
 
   // ---- wiring ------------------------------------------------------------
 
-  $("run").addEventListener("click", run);
+  document.getElementById("run").addEventListener("click", run);
   window.addEventListener("hashchange", openFromHash);
   // A tool with its own interface submits its own jobs; the list below is
   // still where they show up.
   document.addEventListener("doctools:job", refreshJobs);
 
   $("files").addEventListener("click", (e) => {
-    const mover = e.target.closest("[data-move]");
-    if (mover) {
+    const mover = e.target instanceof Element && e.target.closest("[data-move]");
+    if (mover instanceof HTMLButtonElement) {
       const from = Number(mover.dataset.move);
       const to = from + Number(mover.dataset.by);
       if (to >= 0 && to < staged.length) [staged[from], staged[to]] = [staged[to], staged[from]];
       renderFiles();
       return;
     }
-    const button = e.target.closest("[data-drop]");
-    if (!button) return;
+    const button = e.target instanceof Element && e.target.closest("[data-drop]");
+    if (!(button instanceof HTMLButtonElement)) return;
     staged.splice(Number(button.dataset.drop), 1);
     renderFiles();
     rerenderOptions();
@@ -607,27 +609,29 @@
   $("jobs").addEventListener(
     "toggle",
     (e) => {
-      const id = e.target.dataset && e.target.dataset.report;
+      if (!(e.target instanceof HTMLDetailsElement)) return;
+      const id = e.target.dataset.report;
       if (id) reportOpen.set(id, e.target.open);
     },
     true
   );
 
   $("jobs").addEventListener("click", async (e) => {
-    const button = e.target.closest("[data-cancel]");
-    if (!button) return;
+    const button = e.target instanceof Element && e.target.closest("[data-cancel]");
+    if (!(button instanceof HTMLButtonElement)) return;
     button.disabled = true;
     await fetch(`${API}/jobs/${encodeURIComponent(button.dataset.cancel)}/cancel`, { method: "POST" });
     refreshJobs();
   });
 
-  $("drop").addEventListener("click", () => $("picker").click());
+  $("drop").addEventListener("click", () => document.getElementById("picker").click());
   $("drop").addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
-    $("picker").click();
+    document.getElementById("picker").click();
   });
-  $("picker").addEventListener("change", (e) => {
+  document.getElementById("picker").addEventListener("change", (e) => {
+    if (!(e.target instanceof HTMLInputElement)) return;
     addFiles([...e.target.files]);
     e.target.value = "";
   });

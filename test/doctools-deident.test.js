@@ -46,7 +46,7 @@ function counted(report, kind) {
 }
 
 // The worker writes a BOM so Excel opens it as UTF-8; strip it when reading back.
-const read = (file) => fs.readFileSync(file.path, "utf8").replace(/^﻿/, "");
+const read = (file) => fs.readFileSync(file.path, "utf8").replace(/^\uFEFF/, "");
 
 let seq = 0;
 function textFile(body, name) {

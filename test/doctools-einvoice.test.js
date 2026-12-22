@@ -168,7 +168,7 @@ test("the table opens in Excel as UTF-8 and has the columns accounting expects",
   const { csv, raw, result } = await scan(await receipt(BASE));
   assert.deepEqual([...raw.subarray(0, 3)], [0xef, 0xbb, 0xbf], "expected a UTF-8 BOM");
   assert.ok(raw.includes("\r\n"), "expected the CRLF line endings CSV is defined with");
-  const header = csv.replace(/^﻿/, "").split("\n")[0];
+  const header = csv.replace(/^\uFEFF/, "").split("\n")[0];
   assert.equal(
     header,
     "發票號碼 (Invoice no),開立日期 (Date),賣方統編 (Seller),買方統編 (Buyer),未稅 (Net),稅額 (Tax),總計 (Total)"

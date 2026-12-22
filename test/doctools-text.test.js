@@ -46,7 +46,7 @@ function pair(report, title, label) {
 }
 
 // The worker writes a BOM so Excel opens it as UTF-8; strip it when reading back.
-const read = (file) => fs.readFileSync(file.path, "utf8").replace(/^﻿/, "");
+const read = (file) => fs.readFileSync(file.path, "utf8").replace(/^\uFEFF/, "");
 
 // --- list processing --------------------------------------------------------
 

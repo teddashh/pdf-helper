@@ -44,7 +44,7 @@ function pair(report, title, label) {
   return cell(row[1]);
 }
 
-const read = (file) => fs.readFileSync(file.path, "utf8").replace(/^﻿/, "");
+const read = (file) => fs.readFileSync(file.path, "utf8").replace(/^\uFEFF/, "");
 
 // --- text -------------------------------------------------------------------
 

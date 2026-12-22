@@ -138,7 +138,7 @@
       at = 0;
       zoom = 3;
       selected = null;
-      $("ed-name").value = file.name.replace(/\.pdf$/i, "") + "_edited.pdf";
+      document.getElementById("ed-name").value = file.name.replace(/\.pdf$/i, "") + "_edited.pdf";
       say("");
       $("ed-open").hidden = true;
       $("ed-work").hidden = false;
@@ -180,10 +180,10 @@
       say(t("ed.nothing"));
       return;
     }
-    $("ed-apply").disabled = true;
+    document.getElementById("ed-apply").disabled = true;
     say(t("dt.submitting"));
     try {
-      const name = $("ed-name").value.trim();
+      const name = document.getElementById("ed-name").value.trim();
       await submit({
         tool: tool.id,
         op: "apply",
@@ -194,7 +194,7 @@
     } catch (e) {
       say(e.message);
     } finally {
-      $("ed-apply").disabled = false;
+      document.getElementById("ed-apply").disabled = false;
     }
   }
 
@@ -292,11 +292,11 @@
     stage.appendChild(holder);
     $("ed-pageno").textContent = t("ed.page", { n: sheet.number, total: layout.pageCount });
     $("ed-zoom").textContent = Math.round(ZOOM[zoom] * 100) + "%";
-    $("ed-prev").disabled = at === 0;
-    $("ed-next").disabled = at >= layout.pages.length - 1;
+    document.getElementById("ed-prev").disabled = at === 0;
+    document.getElementById("ed-next").disabled = at >= layout.pages.length - 1;
     $("ed-help").textContent = t("ed.help." + mode);
     for (const button of $("ed-tools").children) {
-      button.classList.toggle("on", button.dataset.tool === mode);
+      button.classList.toggle("on", button.getAttribute("data-tool") === mode);
     }
   }
 
@@ -317,7 +317,7 @@
   // typed into along with it.
   function restyle(item) {
     const node = $("ed-stage").querySelector(`[data-item="${item.id}"]`);
-    if (node) node.style.cssText = styleOf(item, scale());
+    if (node instanceof HTMLElement) node.style.cssText = styleOf(item, scale());
     else draw();
   }
 
@@ -335,8 +335,8 @@
   }
 
   function startDraw(start) {
-    const colour = $("ed-colour").value;
-    const size = Number($("ed-size").value) || 12;
+    const colour = document.getElementById("ed-colour").value;
+    const size = Number(document.getElementById("ed-size").value) || 12;
     const sheet = page().number;
     if (mode === "line") {
       return add({ type: "line", page: sheet, x: start.x, y: start.y, x2: start.x, y2: start.y, colour, size });
@@ -382,7 +382,7 @@
     selected = written.id;
     draw();
     const box = $("ed-stage").querySelector(`[data-item="${written.id}"] textarea`);
-    if (box) {
+    if (box instanceof HTMLTextAreaElement) {
       box.focus();
       box.select();
     }
@@ -417,7 +417,7 @@
       draw();
     } else if (mode !== "select") {
       if (mode === "image" && !images.length) {
-        $("ed-image-picker").click();
+        document.getElementById("ed-image-picker").click();
         return;
       }
       item = startDraw(start);
@@ -478,7 +478,7 @@
       draw();
       if (item.type === "text" && items.includes(item)) {
         const box = $("ed-stage").querySelector(`[data-item="${item.id}"] textarea`);
-        if (box) box.focus();
+        if (box instanceof HTMLTextAreaElement) box.focus();
       }
     };
 
@@ -541,13 +541,14 @@
   }
 
   document.addEventListener("DOMContentLoaded", function wire_() {
-    $("ed-drop").addEventListener("click", () => $("ed-picker").click());
+    $("ed-drop").addEventListener("click", () => document.getElementById("ed-picker").click());
     $("ed-drop").addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
-      $("ed-picker").click();
+      document.getElementById("ed-picker").click();
     });
-    $("ed-picker").addEventListener("change", (e) => {
+    document.getElementById("ed-picker").addEventListener("change", (e) => {
+      if (!(e.target instanceof HTMLInputElement)) return;
       if (e.target.files[0]) openDocument(e.target.files[0]);
       e.target.value = "";
     });
@@ -568,7 +569,8 @@
       if (file) openDocument(file);
     });
 
-    $("ed-image-picker").addEventListener("change", async (e) => {
+    document.getElementById("ed-image-picker").addEventListener("change", async (e) => {
+      if (!(e.target instanceof HTMLInputElement)) return;
       const file = e.target.files[0];
       e.target.value = "";
       if (!file) return;
@@ -590,8 +592,8 @@
     });
 
     $("ed-tools").addEventListener("click", (e) => {
-      const button = e.target.closest("[data-tool]");
-      if (!button) return;
+      const button = e.target instanceof Element && e.target.closest("[data-tool]");
+      if (!(button instanceof HTMLButtonElement)) return;
       const nextMode = button.dataset.tool;
       selected = null;
       // Every visit to Picture may mean a different signature, chop or logo.
@@ -603,7 +605,7 @@
         mode = "select";
         imageEpoch += 1;
         draw();
-        $("ed-image-picker").click();
+        document.getElementById("ed-image-picker").click();
         return;
       }
       mode = nextMode;
@@ -611,12 +613,12 @@
     });
 
     $("ed-stage").addEventListener("pointerdown", onDown);
-    $("ed-prev").addEventListener("click", () => {
+    document.getElementById("ed-prev").addEventListener("click", () => {
       at = Math.max(0, at - 1);
       selected = null;
       draw();
     });
-    $("ed-next").addEventListener("click", () => {
+    document.getElementById("ed-next").addEventListener("click", () => {
       at = Math.min(layout.pages.length - 1, at + 1);
       selected = null;
       draw();
@@ -635,7 +637,7 @@
       draw();
     });
     $("ed-close").addEventListener("click", reset);
-    $("ed-apply").addEventListener("click", apply);
+    document.getElementById("ed-apply").addEventListener("click", apply);
 
     document.addEventListener("keydown", (e) => {
       if ($("editor").hidden || !layout) return;

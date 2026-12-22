@@ -66,8 +66,8 @@
       $("suite-desc").textContent = label(suite.desc);
       document.title = label(suite) + " · " + t("brand.name");
     }
-    $("suite-q").placeholder = t("suite.search");
-    $("suite-q").setAttribute("aria-label", t("suite.search"));
+    document.getElementById("suite-q").placeholder = t("suite.search");
+    document.getElementById("suite-q").setAttribute("aria-label", t("suite.search"));
 
     const shown = tools().filter(matches);
     if (!shown.length) {
@@ -101,7 +101,8 @@
     render();
   }
 
-  $("suite-q").addEventListener("input", (e) => {
+  document.getElementById("suite-q").addEventListener("input", (e) => {
+    if (!(e.target instanceof HTMLInputElement)) return;
     query = e.target.value.trim().toLowerCase();
     render();
   });

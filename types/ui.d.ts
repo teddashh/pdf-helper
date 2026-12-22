@@ -1,0 +1,16 @@
+interface Window {
+  I18N: {
+    getLang(): "zh" | "en"
+    setLang(lang: string): void
+    t(key: string, params?: object): string
+    tFor(lang: string, key: string, params?: object): string
+    applyStatic(root?: Document | Element): void
+  }
+  DocEditor: { open(tool: object): void, close(): void }
+}
+
+interface Document {
+  getElementById(id: "picker" | "ed-name" | "ed-colour" | "ed-size" | "ed-image-picker" | "ed-picker" | "suite-q"): HTMLInputElement
+  getElementById(id: "run" | "ed-apply" | "ed-prev" | "ed-next"): HTMLButtonElement
+  getElementById(id: "back"): HTMLAnchorElement
+}
