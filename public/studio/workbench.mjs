@@ -114,12 +114,14 @@ async function mount() {
     const sheets = pairs.length/2;
     const blanks = sheets*4 - indices.length;
     get("sheets").textContent = ui(`${sheets} sheet(s) · ${blanks} blank(s)`,`共 ${sheets} 張紙 · 補 ${blanks} 頁空白`);
-    get("pairs").replaceChildren(...pairs.map((pair,i) => {
-      const side = document.createElement("span");
+    const positions = pairs.map(pair=>pair.map(index=>index == null ? null : indices[index]));
+    get("pairs").replaceChildren(...positions.map((pair,i) => {
+      const side = document.createElement("button");
+      side.onclick = () => inspect(i,positions);
       side.append(String(1+Math.floor(i/2)),i%2 ? ui(" Back"," 背") : ui(" Front"," 正"));
       for (const index of pair) {
         const slot = document.createElement("b");
-        slot.textContent = index == null ? ui("Blank","空白") : String(indices[index]+1);
+        slot.textContent = index == null ? ui("Blank","空白") : String(index+1);
         side.append(slot);
       }
       return side;
@@ -249,7 +251,7 @@ async function mount() {
         button.dataset.same = String(same);
         button.textContent += ui(" · like page "," · 同第 ")+(same+1)+ui(""," 頁");
       }
-      button.onclick = () => inspect(index);
+      button.onclick = () => same === undefined ? inspect(index) : inspect(0,[[same,index]]);
       list.append(button);
     }
     if (!matches.length) list.textContent = ui("No matches","沒有符合的頁面");
@@ -424,31 +426,52 @@ async function mount() {
     } else explain(new Error("expired"));
   } else void demo();
 
-  async function inspect(i) {
-    if (!plan.pages[i]) return;
+  let proofPairs;
+  async function inspect(i, pairs = null) {
+    const count = pairs ? pairs.length : plan.pages.length;
+    if (i < 0 || i >= count) return;
+    proofPairs = pairs;
     position = i;
     if (!view.open) view.showModal();
     get("back").disabled = !i;
-    get("forward").disabled = i === plan.pages.length - 1;
-    get("page").textContent = (i+1)+" / "+plan.pages.length;
+    get("forward").disabled = i === count - 1;
+    const indices = pairs ? pairs[i] : [i];
+    get("page").textContent = pairs ?
+      indices.map(n => n == null ? ui("Blank","空白") : n+1).join(" | ") : (i+1)+" / "+count;
     zoom?.abort();
     zoom = new AbortController();
     const {signal} = zoom;
-    const canvas = document.createElement("canvas");
-    get("canvas").replaceChildren(canvas);
+    const stage = get("canvas");
+    stage.classList.toggle("two",!!pairs);
+    stage.replaceChildren();
     try {
-      await drawPage(sources,plan.pages[i],canvas,1800,signal);
-      canvas.dataset.painted = "yes";
+      await Promise.all(indices.map(async index => {
+        if (index == null) {
+          const blank = document.createElement("span");
+          blank.textContent = ui("Blank","空白");
+          stage.append(blank);
+          return;
+        }
+        const canvas = document.createElement("canvas");
+        stage.append(canvas);
+        await drawPage(sources,plan.pages[index],canvas,pairs ? 1280 : 1800,signal);
+        if (!signal.aborted) canvas.dataset.painted = "yes";
+      }));
     } catch {
-      if (!signal.aborted) get("canvas").textContent = ui("Preview failed","無法預覽");
+      if (!signal.aborted) stage.textContent = ui("Preview failed","無法預覽");
     }
   }
   get("preview").onclick = () => inspect(plan.selection[0]);
-  get("back").onclick = () => inspect(position-1);
-  get("forward").onclick = () => inspect(position+1);
+  get("back").onclick = () => inspect(position-1,proofPairs);
+  get("forward").onclick = () => inspect(position+1,proofPairs);
   get("zoom").onclick = () => get("canvas").classList.toggle("zoom");
   get("close").onclick = () => view.close();
-  view.onclose = () => { zoom?.abort(); get("canvas").replaceChildren(); };
+  view.onclose = () => {
+    zoom?.abort();
+    proofPairs = null;
+    get("canvas").classList.remove("zoom");
+    get("canvas").replaceChildren();
+  };
   view.onkeydown = e => {
     if (e.key === "ArrowLeft") get("back").click();
     if (e.key === "ArrowRight") get("forward").click();

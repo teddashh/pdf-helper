@@ -69,6 +69,10 @@ async function checkStudio() {
     await click("audit");
     await page.waitForSelector('#ps-proof-list button[data-same="0"]');
     assert.equal(await page.locator("#ps-proof-list button").count(),6);
+    await page.click('#ps-proof-list button[data-same="0"]');
+    await page.waitForSelector('dialog[open] canvas[data-painted] + canvas[data-painted]');
+    assert.equal(await page.textContent("#ps-page"), "1 | 7");
+    await page.keyboard.press("Escape");
     await click("pick");
     assert.equal(await page.locator(".sheet.chosen").count(),6);
     await click("delete");
@@ -76,8 +80,14 @@ async function checkStudio() {
     await click("undo");
     assert.equal(await tiles.count(),12);
     await page.selectOption("#ps-layout","letter-right");
-    assert.equal(await page.locator("#ps-pairs span").count(),6);
-    assert.deepEqual(await page.locator("#ps-pairs span:first-child b").allTextContents(),["1","12"]);
+    assert.equal(await page.locator("#ps-pairs button").count(),6);
+    assert.deepEqual(await page.locator("#ps-pairs button:first-child b").allTextContents(),["1","12"]);
+    await page.click("#ps-pairs button:first-child");
+    await page.waitForSelector('dialog[open] canvas[data-painted] + canvas[data-painted]');
+    assert.equal(await page.textContent("#ps-page"), "1 | 12");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.textContent("#ps-page"), "11 | 2");
+    await page.keyboard.press("Escape");
     const imposition = page.waitForEvent("download");
     await click("export");
     const booklet = await PDFDocument.load(fs.readFileSync(await (await imposition).path()));

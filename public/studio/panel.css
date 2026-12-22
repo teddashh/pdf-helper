@@ -103,9 +103,14 @@
 #ps-spreads { padding:14px 16px; border-bottom:1px solid var(--tm-line); background:var(--tm-bg); color:var(--tm-muted) }
 #ps-sheets { display:block; color:var(--tm-fg) }
 #ps-pairs { display:flex; flex-wrap:wrap; gap:12px; max-height:148px; overflow:auto; padding:10px 0 0 }
-#ps-pairs span { display:flex; align-items:center; font-size:13px }
+#studio #ps-pairs button { display:flex; align-items:center; font-size:13px }
 #ps-pairs b { display:grid; place-content:center; width:44px; height:52px; border:1px solid var(--guide); color:var(--tm-purple-deep); background:var(--tm-card) }
 #ps-pairs b:first-child { margin-left:6px; border-right:0 }
 #ps-order { color:var(--tm-muted); overflow-wrap:anywhere; flex:auto }
 #ps-stacks label { display:inline-flex; align-items:center; gap:6px; margin:0; cursor:pointer }
 #studio #ps-weave { color:var(--tm-purple-deep); background:var(--tm-bg) }
+
+#ps-canvas.two { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; align-items:center }
+#ps-canvas.two span { background:white; color:var(--tm-muted); text-align:center; padding:20px 0 }
+#ps-canvas.two.zoom { grid-template-columns:max-content max-content }
+#ps-canvas.two.zoom span { min-width:35vw }
