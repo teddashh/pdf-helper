@@ -106,3 +106,6 @@
 #ps-pairs span { display:flex; align-items:center; font-size:13px }
 #ps-pairs b { display:grid; place-content:center; width:44px; height:52px; border:1px solid var(--guide); color:var(--tm-purple-deep); background:var(--tm-card) }
 #ps-pairs b:first-child { margin-left:6px; border-right:0 }
+#ps-order { color:var(--tm-muted); overflow-wrap:anywhere; flex:auto }
+#ps-stacks label { display:inline-flex; align-items:center; gap:6px; margin:0; cursor:pointer }
+#studio #ps-weave { color:var(--tm-purple-deep); background:var(--tm-bg) }

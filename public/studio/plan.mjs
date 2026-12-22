@@ -20,6 +20,7 @@ export class PagePlan {
   #past = [];
   #future = [];
   #sources = 0;
+  get sourceIds() { return [...new Set(this.pages.map(p=>p.source))].sort((a,b)=>a-b); }
   get canUndo() { return this.#past.length > 0; }
   get canRedo() { return this.#future.length > 0; }
 
@@ -73,6 +74,16 @@ export class PagePlan {
 
   edit(action) {
     const selected = this.selection;
+    if (action === "weave" || action === "weave-reverse") {
+      const ids = this.sourceIds;
+      if (ids.length !== 2) throw new RangeError("stacks");
+      const [front,back] = ids.map(id => this.pages.filter(p=>p.source === id));
+      if (front.length < back.length || front.length > back.length+1) throw new RangeError("stacks");
+      if (action === "weave-reverse") back.reverse();
+      const merged = front.flatMap((p,i)=> back[i] ? [p,back[i]] : [p]);
+      const chosen = new Set(selected.map(i => this.pages[i]));
+      return this.#commit(merged,merged.flatMap((p,i) => chosen.has(p) ? [i] : []));
+    }
     if (!selected.length) return;
     const last = selected.at(-1);
     const set = new Set(selected);

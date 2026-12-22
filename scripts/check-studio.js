@@ -57,6 +57,11 @@ async function checkStudio() {
     await page.click("#lang");
     await page.waitForSelector('html[lang="en"] #ps-count');
     assert.equal(await tiles.count(),12);
+    await page.check("#ps-backs");
+    await click("weave");
+    assert.match(await tiles.nth(1).getAttribute("title"), / · 6$/);
+    await click("undo");
+    assert.match(await tiles.nth(1).getAttribute("title"), / · 2$/);
     await page.fill("#ps-find", "coast");
     await page.press("#ps-find","Enter");
     await page.waitForSelector("#ps-proof-list button");

@@ -129,3 +129,24 @@ test("booklet emits vector sheets, respects blank pages and paper size", async (
     }
   }
 });
+
+test("collation uses retained leaves, supports reverse backs, and never drops a front", async () => {
+  const {PagePlan} = await plan();
+  const p = new PagePlan();
+  p.add([3,2]);
+  p.select([3]);
+  p.edit("turn");
+  p.edit("weave-reverse");
+  assert.deepEqual(p.pages.map(row=>[row.source,row.index,row.angle]),
+    [[0,0,0],[1,1,0],[0,1,0],[1,0,90],[0,2,0]]);
+  p.history(-1);
+  assert.deepEqual(p.selection,[3]);
+  p.edit("weave");
+  assert.deepEqual(p.pages.map(row=>row.source), [0,1,0,1,0]);
+  const uneven = new PagePlan();
+  uneven.add([2,4]);
+  assert.throws(()=>uneven.edit("weave"),/stacks/);
+  assert.equal(uneven.pages.length,6);
+  uneven.add([1]);
+  assert.throws(()=>uneven.edit("weave"),/stacks/);
+});

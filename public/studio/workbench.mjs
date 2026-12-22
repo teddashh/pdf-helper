@@ -26,6 +26,7 @@ function notice(message, error = false) {
 function explain(error) {
   if (error.name === "AbortError") return notice(ui("Cancelled","已取消"));
   const reasons = {
+    stacks:ui("Use equal stacks or one extra front. Check the page counts.","正反面頁數應相同，也可多一頁正面。請檢查頁數。"),
     range:ui("Enter existing pages, e.g. 1, 3-5","請輸入現有頁碼，例如 1, 3-5"),
     limit:ui("Limit reached. Clear to start over with up to 12 PDFs, 60 MiB and 500 pages.","已達上限。清空後可加入 12 份 PDF，合計 60 MiB、500 頁。"),
     form:ui("This PDF contains form fields. Flatten them in the form tool first.","這份 PDF 含表單欄位。請先使用填寫表單工具固定欄位。"),
@@ -144,6 +145,8 @@ async function mount() {
     get("redo").disabled = busy || !plan.canRedo;
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
     for (const id of ["reset","all","select","scope","layout","search","audit","find"]) get(id).disabled = busy || !n;
+    get("weave").disabled = busy;
+    get("backs").disabled = busy;
     get("send").disabled = get("export").disabled;
     get("add").disabled = busy;
     range.disabled = busy || !n;
@@ -166,6 +169,11 @@ async function mount() {
     canvases = new Map();
     get("proof").hidden = true;
     anchor = plan.selection[0] ?? 0;
+    const ids = plan.sourceIds;
+    get("stacks").hidden = ids.length !== 2;
+    if (ids.length === 2) {
+      get("order").textContent = ids.map((id,i) => (i ? ui("Backs · ","背面 · ") : ui("Fronts · ","正面 · ")) + sources[id].file.name).join("  /  ");
+    }
     const items = plan.pages.map((page,i) => {
       const tile = document.createElement("div");
       tile.className = "sheet";
@@ -282,6 +290,8 @@ async function mount() {
     } catch (error) { explain(error); }
   }
   for (const id of ["turn","copy","reverse","delete","undo","redo"]) get(id).onclick = () => edit(id);
+  const backs = /** @type {HTMLInputElement} */ (document.getElementById("ps-backs"));
+  get("weave").onclick = () => edit(backs.checked ? "weave-reverse" : "weave");
   get("prev").onclick = () => edit(plan.selection[0]-1);
   get("next").onclick = () => edit(plan.selection.at(-1)+2);
   get("all").onclick = () => {
@@ -339,6 +349,7 @@ async function mount() {
     sources = [];
     plan = new PagePlan();
     sample = dirty = false;
+    backs.checked = false;
     range.value = "";
     get("scope").value = "all";
     get("layout").value = "pages";
