@@ -330,6 +330,11 @@
 
   async function addFiles(list) {
     const incoming = [...list];
+    if (!catalogue.tools.length) {
+      $("msg").textContent = t("dt.nextLoading");
+      await (loading ??= load());
+      if (!catalogue.tools.length) return;
+    }
     const notices = [];
     const errors = [];
     for (const file of incoming) {
@@ -521,11 +526,12 @@
 
   async function load() {
     try {
-      const res = await fetch(`${API}/catalogue`);
+      const res = await fetch(`${API}/catalogue`, { signal: AbortSignal.timeout(30000) });
       if (!res.ok) throw new Error(res.statusText);
       catalogue = await res.json();
       window.DocResults.wire(catalogue);
     } catch {
+      loading = null;
       $("msg").textContent = t("dt.loadError");
       return;
     }
@@ -548,5 +554,6 @@
     refreshJobs();
   }
 
-  load();
+  let loading;
+  loading = load();
 })();

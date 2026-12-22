@@ -35,9 +35,19 @@ async function checkChain() {
       if (endpoint.endsWith("/uploads")) uploads++;
       if (endpoint.endsWith("/jobs")) submissions.push(req.postDataJSON());
     });
+    // Hold the capability probe until after file selection. A cold server
+    // must not reject this file just because its catalogue is still empty.
+    const barrier = new AbortController();
+    const waiting = once(barrier.signal, "abort");
+    await page.route("**/catalogue", async route => {
+      await waiting;
+      await route.continue();
+    }, { times: 1 });
     await page.goto(base + "/apps/convert");
-    await page.waitForSelector("#picker[accept]", {state:"attached"});
     await page.locator("#picker").setInputFiles(file);
+    const notice = await page.textContent("#msg");
+    barrier.abort();
+    assert.match(notice, /Preparing the document/);
     await page.click('[data-to="pdf"]');
     await page.click("#run");
     for (const [name, tool] of [["images.pdf", "pdf-booklet"], ["booklet.pdf", "pdf-editor"]]) {
