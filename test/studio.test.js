@@ -150,3 +150,31 @@ test("collation uses retained leaves, supports reverse backs, and never drops a 
   uneven.add([1]);
   assert.throws(()=>uneven.edit("weave"),/stacks/);
 });
+
+test("internal links cannot carry excluded appendix objects into exports", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName,PDFPageLeaf} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const input = await PDFDocument.create();
+  const cover = input.addPage();
+  cover.drawText("Cover");
+  const appendix = input.addPage();
+  const marker = "EXCLUDED-APPENDIX-7859";
+  const ctx = input.context;
+  appendix.node.set(PDFName.of("Contents"),ctx.register(ctx.stream("% "+marker+"\n")));
+  const dest = [appendix.ref, "Fit"];
+  for (const target of [{Dest:dest},{A:{S:"GoTo",D:dest}}]) {
+    cover.node.addAnnot(ctx.register(ctx.obj({Type:"Annot",Subtype:"Link",Rect:[0,0,20,20],...target})));
+  }
+  cover.node.addAnnot(ctx.register(ctx.obj({Type:"Annot",Subtype:"Text",P:cover.ref,Rect:[0,0,10,10]})));
+  const file = new File([await input.save()],"linked.pdf");
+  assert(Buffer.from(await file.arrayBuffer()).includes(marker));
+  for (const layout of ["pages","a4-right"]) {
+    const data = await assemble([{file}],[{source:0,index:0,angle:0}],layout);
+    assert(!Buffer.from(data).includes(marker), "hidden appendix survived export");
+    const out = await PDFDocument.load(data);
+    if (layout === "pages") {
+      assert.equal(out.context.enumerateIndirectObjects().filter(([,obj]) => obj instanceof PDFPageLeaf).length,1);
+      assert.equal(out.getPage(0).node.Annots().size(),1);
+    }
+  }
+});

@@ -54,7 +54,7 @@ export async function drawPage(sources, item, canvas, edge, signal) {
 // Copy all pages of each source together to share embedded fonts and images.
 // Install the copies in output order, including repeated source page indices.
 export async function assemble(sources, pages, layout = "pages") {
-  const {PDFDocument, degrees} = await import(asset("pdf-lib.min.mjs"));
+  const {PDFDocument, PDFName, PDFNull, degrees} = await import(asset("pdf-lib.min.mjs"));
   const output = await PDFDocument.create();
   const copies = new Array(pages.length);
   const byFile = new Map();
@@ -64,7 +64,34 @@ export async function assemble(sources, pages, layout = "pages") {
   });
   for (const [id, positions] of byFile) {
     const doc = await PDFDocument.load(await sources[id].file.arrayBuffer(), {updateMetadata:false});
-    const group = await output.copyPages(doc, positions.map(at => pages[at].index));
+    const indices = positions.map(at => pages[at].index);
+    const keep = new Set(indices);
+    // copyPages follows indirect references, even to pages outside the plan.
+    // On this disposable source, sever excluded leaves before copying anything.
+    for (const [index,page] of doc.getPages().entries()) {
+      if (!keep.has(index)) {
+        doc.context.assign(page.ref,PDFNull);
+        continue;
+      }
+      page.node.delete(PDFName.of("AA"));
+      if (layout !== "pages") {
+        page.node.delete(PDFName.of("Annots"));
+        continue;
+      }
+      const annotations = page.node.Annots();
+      for (let i = (annotations?.size() ?? 0)-1; i >= 0; i--) {
+        const note = annotations.lookup(i);
+        const action = note.lookup(PDFName.of("A"));
+        if (note.has(PDFName.of("Dest")) || action?.lookup(PDFName.of("S")) === PDFName.of("GoTo")) {
+          annotations.remove(i);
+          continue;
+        }
+        // The optional page pointer can otherwise copy the original leaf again.
+        note.delete(PDFName.of("P"));
+        note.delete(PDFName.of("AA"));
+      }
+    }
+    const group = await output.copyPages(doc, indices);
     positions.forEach((at, i) => {
       const copy = group[i];
       copy.setRotation(degrees((copy.getRotation().angle + pages[at].angle) % 360));
