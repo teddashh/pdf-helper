@@ -78,3 +78,21 @@ test("export preserves page boxes, rotations, independent duplicates and interle
   const out = await PDFDocument.load(await assemble(sources, pages));
   assert.deepEqual(out.getPages().map(p=>[p.getWidth(),p.getRotation().angle]), [[300,0],[250,90],[200,90],[300,90],[200,180]]);
 });
+
+test("scan candidates skip annotated pages and retain the first occurrence", async () => {
+  const {findPages} = await import("../public/studio/review.mjs");
+  const signals = new AbortController();
+  const scans = [{key:"a"},{key:"a"},{white:true},{protected:true,key:"a"},{key:"b"}];
+  const rows = await findPages(scans, item => item,signals.signal);
+  assert.deepEqual(rows, [{index:1,same:0},{index:2,blank:true}]);
+  signals.abort();
+  await assert.rejects(findPages(scans,item=>item,signals.signal), {name:"AbortError"});
+});
+
+test("find text across run boundaries with fullwidth input and zero matches", async () => {
+  const {findPages} = await import("../public/studio/review.mjs");
+  const docs = [{text:"Coast\n Guide"},{text:"island"}];
+  const signal = new AbortController().signal;
+  assert.deepEqual(await findPages(docs, s=>s, signal, "ＣＯａｓｔ guide"),[{index:0}]);
+  assert.deepEqual(await findPages(docs, s=>s, signal, "ocean"),[]);
+});

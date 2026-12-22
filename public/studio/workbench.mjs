@@ -1,3 +1,4 @@
+import {findPages, inspectPage} from "./review.mjs";
 import { PagePlan, maxPages, parseRange } from "./plan.mjs";
 import { openSource, drawPage, assemble, maxBytes } from "./engine.mjs";
 
@@ -118,7 +119,7 @@ async function mount() {
     get("undo").disabled = busy || !plan.canUndo;
     get("redo").disabled = busy || !plan.canRedo;
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
-    for (const id of ["reset","all","select","scope"]) get(id).disabled = busy || !n;
+    for (const id of ["reset","all","select","scope","search","audit","find"]) get(id).disabled = busy || !n;
     get("send").disabled = get("export").disabled;
     get("add").disabled = busy;
     range.disabled = busy || !n;
@@ -135,6 +136,7 @@ async function mount() {
 
   function render() {
     tiles.reset();
+    get("proof").hidden = true;
     anchor = plan.selection[0] ?? 0;
     const items = plan.pages.map((page,i) => {
       const tile = document.createElement("div");
@@ -167,10 +169,70 @@ async function mount() {
     controls();
   }
 
+  const find = /** @type {HTMLInputElement} */ (document.getElementById("ps-find"));
+  let proof;
+  async function review(search) {
+    const query = search ? find.value.trim() : "";
+    if (search && !query) { find.focus(); return; }
+    const controller = new AbortController();
+    proof = controller;
+    busy = true;
+    controls();
+    get("proof").hidden = true;
+    get("stop").hidden = false;
+    const records = new Map();
+    let matches;
+    let failure;
+    try {
+      matches = await findPages(plan.pages, (item,i) => {
+        notice(ui("Checking page ","正在檢查頁面 ")+(i+1)+" / "+plan.pages.length);
+        const key = [item.source,item.index,item.angle].join("/");
+        if (!records.has(key)) records.set(key, inspectPage(sources,item,controller.signal,search));
+        return records.get(key);
+      }, controller.signal,query);
+    } catch (error) { failure = error; }
+    finally {
+      busy = false;
+      get("stop").hidden = true;
+      controls();
+    }
+    if (failure) return explain(failure);
+    get("proof").hidden = false;
+    get("proof-hint").textContent = search ? ui("Text matches. Run OCR first for scans.","文字搜尋結果。掃描頁請先做 OCR。") :
+      ui("Review 720 px previews before removing pages. Annotated pages are skipped.","移除前請檢查 720 像素預覽的候選頁，含註解的頁面會略過。");
+    const list = get("proof-list");
+    list.replaceChildren();
+    for (const {index,same,blank} of matches) {
+      const button = document.createElement("button");
+      button.textContent = ui("Page ","第 ")+(index+1)+ui(""," 頁");
+      if (blank) button.textContent += ui(" · white"," · 全白");
+      if (same !== undefined) {
+        button.dataset.same = String(same);
+        button.textContent += ui(" · like page "," · 同第 ")+(same+1)+ui(""," 頁");
+      }
+      button.onclick = () => inspect(index);
+      list.append(button);
+    }
+    if (!matches.length) list.textContent = ui("No matches","沒有符合的頁面");
+    get("pick").hidden = !matches.length;
+    get("pick").onclick = () => {
+      plan.select(matches.map(r => r.index));
+      get("proof").hidden = true;
+      controls();
+    };
+  }
+  get("search").onclick = () => review(true);
+  find.onkeydown = e => { if (e.key === "Enter") get("search").click(); };
+  get("audit").onclick = () => review(false);
+  get("stop").onclick = () => proof?.abort();
+  get("dismiss").onclick = () => { get("proof").hidden = true; };
+
   function localize() {
     labels.forEach(el => el.textContent = el.getAttribute(ui("data-en","data-zh")));
     range.setAttribute("aria-label",ui("Page range","頁碼範圍"));
     get("scope").setAttribute("aria-label",ui("Pages to export","輸出範圍"));
+    find.placeholder = ui("Search page text","搜尋頁面文字");
+    find.setAttribute("aria-label",find.placeholder);
     grid.setAttribute("aria-label",ui("Drop PDF files here","把 PDF 拖到這裡"));
     render();
   }

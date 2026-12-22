@@ -49,6 +49,19 @@ async function checkStudio() {
     await page.setInputFiles("#ps-files",["public/studio/sample.pdf","public/studio/sample.pdf"]);
     await tiles.nth(11).waitFor();
     assert.equal(await tiles.count(),12);
+    await page.fill("#ps-find", "coast");
+    await page.press("#ps-find","Enter");
+    await page.waitForSelector("#ps-proof-list button");
+    assert.equal(await page.locator("#ps-proof-list button").count(),6);
+    await click("audit");
+    await page.waitForSelector('#ps-proof-list button[data-same="0"]');
+    assert.equal(await page.locator("#ps-proof-list button").count(),6);
+    await click("pick");
+    assert.equal(await page.locator(".sheet.chosen").count(),6);
+    await click("delete");
+    assert.equal(await tiles.count(),6);
+    await click("undo");
+    assert.equal(await tiles.count(),12);
     if (!process.env.STUDIO_URL) {
       let sent = 0;
       page.on("request", r => { if (r.method() === "POST" && r.url().includes("/uploads?")) sent++; });

@@ -32,6 +32,18 @@
     <button id="ps-reverse" data-icon="reverse"><span data-zh="反序">Reverse</span></button>
     <button id="ps-delete" data-icon="delete"><span data-zh="移除">Remove</span></button>
   </div>
+  <div class="ps-tools ps-review">
+    <input type="search" id="ps-find" class="input" data-hint="Search page text">
+    <button id="ps-search" data-icon="preview"><span data-zh="找頁">Find pages</span></button>
+    <button id="ps-audit"><span data-zh="檢查空白與重複頁">Check blanks &amp; duplicates</span></button>
+    <button id="ps-stop" hidden data-zh="停止檢查">Stop</button>
+  </div>
+  <section id="ps-proof" hidden>
+    <p id="ps-proof-hint"></p>
+    <div id="ps-proof-list"></div>
+    <button id="ps-pick" data-zh="選取符合頁面">Select matches</button>
+    <button id="ps-dismiss" data-zh="關閉">Close</button>
+  </section>
   <div class="ps-bottom">
     <span id="ps-status" role="status" aria-live="polite"></span>
     <button id="ps-cancel" hidden data-zh="取消">Cancel</button>
