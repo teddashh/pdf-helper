@@ -53,9 +53,32 @@ def interleave(output, fronts, backs, options):
     output.select([index for pair in pairs for index in pair if index is not None])
 
 
+def split_spreads(output, source, options):
+    order = options.get("order", "left")
+    percent = options.get("splitPercent", 50)
+    if order not in ("left", "right"):
+        raise WorkerError("read the left or right page first", "bad_options")
+    if not isinstance(percent, (float, int)) or not 10 <= percent <= 90:
+        raise WorkerError("the fold must be between 10% and 90%", "bad_options")
+
+    source.bake()
+    for index, page in enumerate(source):
+        progress(95 * index // len(source), f"splitting spread {index + 1}/{len(source)}")
+        width, height = page.rect.width, page.rect.height
+        fold = width * percent / 100
+        halves = (fitz.Rect(0, 0, fold, height), fitz.Rect(fold, 0, width, height))
+        if min(fold, width - fold, height) < 1:
+            raise WorkerError(f"page {index + 1} is too small to split", "bad_pdf")
+        has_content = bool(page.get_contents())
+        for clip in halves if order == "left" else halves[::-1]:
+            target = output.new_page(width=clip.width, height=height)
+            if has_content:
+                show_visual_page(target, target.rect, source, index, clip=clip)
+
+
 def handle(payload):
     op = payload.get("op")
-    if op not in ("booklet", "interleave"):
+    if op not in ("booklet", "interleave", "split-spreads"):
         raise WorkerError("unknown print operation", "bad_op")
     count = 2 if op == "interleave" else 1
     inputs = payload.get("inputs")
@@ -72,6 +95,9 @@ def handle(payload):
         if op == "interleave":
             interleave(output, sources[0], sources[1], options)
             name = "interleaved.pdf"
+        elif op == "split-spreads":
+            split_spreads(output, sources[0], options)
+            name = "pages.pdf"
         else:
             booklet(output, sources[0], options)
             name = "booklet.pdf"

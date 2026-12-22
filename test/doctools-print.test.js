@@ -81,3 +81,32 @@ test("interleave requires two ordered inputs and a boolean reverse switch", asyn
   await assert.rejects(print("pdf-interleave", [input]), { code: "bad_inputs" });
   await assert.rejects(print("pdf-interleave", [input, input], { reverseBacks: "false" }), { code: "bad_options" });
 });
+
+test("split spreads uses the visible fold even on clockwise and counterclockwise scans", async () => {
+  for (const rotation of [90, 270]) {
+    const input = await fixture(`spread-${rotation}.pdf`, { op: "make_markers", rotation });
+    const options = rotation === 90 ? { order: "right", splitPercent: 40 } : {};
+    const file = await print("pdf-split-spreads", [input], options);
+    const { sizes } = await probe({ op: "page_sizes", path: file.path });
+    assert.deepEqual(sizes, rotation === 90 ? [[505, 595], [337, 595]] : [[421, 595], [421, 595]]);
+    const pixel = async (page, x, y) => (await probe({ op: "pixel", path: file.path, page, x, y })).colour;
+    const red = rotation === 90 ? await pixel(0, 0.8, 0.2) : await pixel(0, 0.2, 0.8);
+    const blue = rotation === 90 ? await pixel(1, 0.37, 0.73) : await pixel(1, 0.7, 0.25);
+    assert.deepEqual(red, [255, 0, 0]);
+    assert.deepEqual(blue, [0, 0, 255]);
+  }
+});
+
+test("split spreads keeps blank halves and selectable text in page order", async () => {
+  const input = await fixture("spreads.pdf", { pages: 2, label: "A", width: 800, height: 600 });
+  const file = await print("pdf-split-spreads", [input]);
+  const { pages } = await probe({ op: "dump", path: file.path });
+  assert.deepEqual(pages.map((p) => p.text), ["A1", "", "A2", ""]);
+});
+
+test("split spreads rejects invalid folds and page order", async () => {
+  const input = await fixture("fold.pdf", { pages: 1, label: "P" });
+  for (const options of [{ splitPercent: 95 }, { splitPercent: "50" }, { order: "up" }]) {
+    await assert.rejects(print("pdf-split-spreads", [input], options), { code: "bad_options" });
+  }
+});
