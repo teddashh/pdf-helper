@@ -4,7 +4,8 @@
   const DICT = {
     en: {
       "brand.name": "PDF Helper",
-      "dt.title": "🧰 Document Toolbox",
+      "dt.intro": "Choose a tool to open its settings and job history.",
+      "dt.title": "PDF Helper",
       "dt.back": "← All tools",
       "dt.pickTool": "Pick a tool from the workspace to get started.",
       "dt.unknownTool": "That tool isn't available. Pick one from the workspace.",
@@ -97,6 +98,7 @@
     },
     zh: {
       "brand.name": "PDF Helper",
+      "dt.intro": "選擇工具即可查看設定與工作紀錄。",
       "dt.title": "🧰 文件工具箱",
       "dt.back": "← 所有工具",
       "dt.pickTool": "請從工作區選擇一個工具開始。",

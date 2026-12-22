@@ -26,3 +26,22 @@ for (const tool of TOOLS) {
 execFileSync(resolvePython(), ["-m", "compileall", "-q", PY_DIR]);
 const bytes = files.reduce((n, file) => n + fs.statSync(path.join("public", file)).size, 0);
 console.log(catalogue().tools.length, "tools,", bytes, "static bytes");
+
+const dictionary = fs.readFileSync("public/i18n.js", "utf8");
+const blocks = dictionary.split("    zh: {");
+assert.equal(blocks.length, 2);
+function messages(block) {
+  const pairs = [...block.matchAll(/^ {6}"([^"]+)": "(.*)",$/gm)];
+  const entries = new Map(pairs.map(([, key, value]) => [key, [...value.matchAll(/\{\w+\}/g)].map(m => m[0]).sort()]));
+  assert.equal(entries.size, pairs.length, "Repeated translation");
+  return entries;
+}
+const english = messages(blocks[0]);
+assert.deepEqual(messages(blocks[1]), english, "Translation keys and placeholders must agree");
+for (const asset of files.filter(name => /\.(?:js|html)$/.test(name))) {
+  const source = fs.readFileSync(path.join("public", asset), "utf8");
+  for (const [, key] of source.matchAll(/(?:\bt\("|data-i18n(?:-ph|-title)?=")([\w.-]+)"/g)) {
+    if (!key.endsWith(".")) assert(english.has(key), asset + " missing " + key);
+  }
+}
+console.log(english.size, "message pairs");
