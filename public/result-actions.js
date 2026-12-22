@@ -57,6 +57,8 @@
     let endpoint;
     let request;
     const show = file => {
+      request?.abort();
+      request = null;
       dialog.querySelector(".dt-filename").textContent = file;
       message.textContent = "";
       picker.disabled = false;
@@ -75,10 +77,13 @@
       show(file);
     });
     dialog.querySelector("button").onclick = () => dialog.close();
-    dialog.onclose = () => request?.abort();
+    dialog.onclose = () => { if (!dialog.open) request?.abort(); };
     run.onclick = async () => {
-      request = new AbortController();
-      const { signal } = request;
+      request?.abort();
+      const current = new AbortController();
+      request = current;
+      const { signal } = current;
+      const timer = setTimeout(() => current.abort(new DOMException("Timeout","TimeoutError")), 60000);
       run.disabled = picker.disabled = true;
       message.textContent = "";
       try {
@@ -89,14 +94,18 @@
         if (res.status === 410 || res.status === 404) throw new Error(t("dt.nextMissing"));
         if (!res.ok) throw new Error(t("dt.nextFailed"));
         const { id } = await res.json();
-        if (dialog.open && !signal.aborted) {
+        signal.throwIfAborted();
+        if (dialog.open && request === current) {
           studio?.leave();
           location.assign("/apps/doctools?upload=" + encodeURIComponent(id) + "#" + encodeURIComponent(picker.value));
         }
       } catch (error) {
-        if (signal.aborted) return;
-        message.textContent = error.message || t("dt.nextFailed");
+        if (current !== request || !dialog.open) return;
+        message.textContent = signal.aborted || !(error instanceof Error) ? t("dt.nextFailed") : error.message;
         run.disabled = picker.disabled = false;
+      } finally {
+        clearTimeout(timer);
+        if (request === current) request = null;
       }
     };
   }

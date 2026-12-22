@@ -349,6 +349,11 @@ async function mount() {
     tiles.reset();
     for (const source of sources) void source.pdf.loadingTask.destroy();
     sources = [];
+    find.value = "";
+    get("proof-list").replaceChildren();
+    get("pick").onclick = null;
+    get("order").textContent = "";
+    get("pairs").replaceChildren();
     plan = new PagePlan();
     sample = dirty = false;
     backs.checked = false;
@@ -358,7 +363,7 @@ async function mount() {
   }
 
   async function load(incoming, url = null, filename = "", demo = false) {
-    if (busy) return;
+    if (busy) return notice(ui("Finish the current operation before adding files.","請等目前操作完成再加入檔案。"),true);
     busy = true;
     reading = new AbortController();
     const {signal} = reading;
@@ -371,8 +376,28 @@ async function mount() {
       if (url) {
         const response = await fetch(url,{signal});
         if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) throw new Error("expired");
-        if (Number(response.headers.get("content-length")) > maxBytes) throw new Error("limit");
-        incoming = [new File([await response.blob()],filename,{type:"application/pdf"})];
+        if (Number(response.headers.get("content-length")) > maxBytes) {
+          await response.body.cancel();
+          throw new Error("limit");
+        }
+        const reader = response.body.getReader();
+        const chunks = [];
+        let size = 0;
+        try {
+          for (;;) {
+            const {done,value} = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > maxBytes) {
+              await reader.cancel();
+              throw new Error("limit");
+            }
+            chunks.push(value);
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        incoming = [new File(chunks,filename,{type:"application/pdf"})];
       }
       const current = sample ? [] : sources;
       const total = [...current.map(item => item.file), ...incoming];
@@ -393,7 +418,7 @@ async function mount() {
       render();
     } catch (error) {
       for (const source of additions) void source.pdf.loadingTask.destroy();
-      failure = error;
+      failure = signal.aborted ? signal.reason : error;
     } finally {
       clearTimeout(timer);
       reading = null;

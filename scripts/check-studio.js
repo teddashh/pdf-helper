@@ -57,6 +57,16 @@ async function checkStudio() {
     await page.click("#lang");
     await page.waitForSelector('html[lang="en"] #ps-count');
     assert.equal(await tiles.count(),12);
+    await page.setInputFiles("#ps-files", [
+      {name:"valid.pdf",mimeType:"application/pdf",buffer:data},
+      {name:"broken.pdf",mimeType:"application/pdf",buffer:Buffer.from("broken")},
+    ]);
+    await page.waitForSelector("#ps-status.error");
+    assert.equal(await tiles.count(),12);
+    await page.setInputFiles("#ps-files",Array(11).fill("public/studio/sample.pdf"));
+    await page.waitForSelector("#ps-status.error");
+    assert.match(await page.textContent("#ps-status"),/60 MiB/);
+    assert.equal(await tiles.count(),12);
     await page.check("#ps-backs");
     await click("weave");
     assert.match(await tiles.nth(1).getAttribute("title"), / · 6$/);
@@ -95,6 +105,24 @@ async function checkStudio() {
     assert.equal(booklet.getPage(0).getWidth(),792);
     await page.selectOption("#ps-layout","pages");
     if (!process.env.STUDIO_URL) {
+      // Force only the action timeout to fire, keeping the real page clock.
+      await page.evaluate(() => {
+        Reflect.set(globalThis,"normalTimer",globalThis.setTimeout);
+        const normal = globalThis.setTimeout;
+        globalThis.setTimeout = new Proxy(normal, {
+          apply(target, receiver, args) {
+            if (args[1] === 60000) args[1] = 1;
+            return Reflect.apply(target,receiver,args);
+          },
+        });
+      });
+      await click("send");
+      await page.click("#next-run");
+      await page.waitForSelector("dialog.dt-next [role=status]:not(:empty)", {timeout:5000});
+      assert.equal(await page.isDisabled("#next-run"),false);
+      await page.keyboard.press("Escape");
+      assert.equal(await tiles.count(),12);
+      await page.evaluate(() => { globalThis.setTimeout = Reflect.get(globalThis,"normalTimer"); });
       let sent = 0;
       page.on("request", r => { if (r.method() === "POST" && r.url().includes("/uploads?")) sent++; });
       await page.fill("#ps-range","2-5");
