@@ -346,3 +346,46 @@ test("reopening existing history indexes pending counts and ordered lane picks w
   assert.match(pick, /jobs_queued_lane/);
   assert.doesNotMatch(pick, /TEMP B-TREE/);
 });
+
+test("expiry waits for a cancelled worker to release its job directory", async t => {
+  const directory = tmpDir();
+  const teardown = deferred();
+  const started = deferred();
+  const q = new JobQueue({ directory, runner: () => {
+    started.resolve();
+    return teardown.promise;
+  } });
+  t.after(() => {
+    teardown.resolve();
+    q.close();
+    fs.rmSync(directory, { recursive: true });
+  });
+  const { id } = q.submit({ owner: "alex", tool: "demo" });
+  await started.promise;
+  q.cancel(id, "alex");
+  const expired = Date.now() + 8 * 86400000;
+  assert.strictEqual(q.sweep(expired), 0);
+  assert.ok(fs.existsSync(q.jobDir(id)));
+  assert.strictEqual(q.get(id, "alex").status, "cancelled");
+  teardown.resolve();
+  await until(() => !q.running.has(id));
+  assert.strictEqual(q.sweep(expired), 1);
+  assert.ok(!fs.existsSync(q.jobDir(id)));
+});
+
+test("a malformed expired row cannot select another directory for cleanup", t => {
+  const directory = tmpDir();
+  const q = new JobQueue({ directory, runner: async () => ({}) });
+  t.after(() => {
+    q.close();
+    fs.rmSync(directory, { recursive: true });
+  });
+  const unrelated = path.join(directory, "uploads");
+  fs.mkdirSync(unrelated);
+  q.db.prepare("INSERT INTO jobs (id, owner, tool, status, created_at, finished_at) VALUES (?, ?, ?, 'done', 1, 2)")
+    .run("../uploads", "alex", "demo");
+  assert.strictEqual(q.sweep(), 1);
+  assert.ok(fs.existsSync(unrelated));
+  assert.deepStrictEqual(q.list("alex"), []);
+  assert.throws(() => q.jobDir("../uploads"), err => err.statusCode === 404);
+});
