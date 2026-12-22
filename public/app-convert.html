@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Document Conversion Assistant · PDF Helper</title>
+    <link rel="stylesheet" href="/teams.css?v=2026-08-21a" />
+    <style>
+      .cv-step { display: flex; align-items: center; gap: 9px; margin: 0 0 11px; font-size: 14px }
+      .cv-step i {
+        font-style: normal; font-size: 11px; font-weight: 700; width: 20px; height: 20px;
+        display: grid; place-items: center; border-radius: 999px;
+        background: #6264a7; color: #fff
+      }
+
+      .dt-drop {
+        border: 2px dashed rgba(128,128,128,.4); border-radius: 10px;
+        padding: 26px 18px; text-align: center; cursor: pointer
+      }
+      .dt-drop.over { border-color: #6264a7; background: rgba(98,100,167,.08) }
+      .dt-files { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px }
+      .dt-files:empty { margin: 0 }
+      .dt-file {
+        display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+        border: 1px solid rgba(128,128,128,.25); border-radius: 7px; font-size: 13px
+      }
+      .dt-file .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+      .dt-file small { opacity: .6 }
+      .cv-kind {
+        font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+        padding: 2px 7px; border-radius: 999px; background: rgba(98,100,167,.13); color: #4b4d8c
+      }
+
+      .cv-formats {
+        display: grid; gap: 10px; margin: 0 0 14px;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr))
+      }
+      .cv-fmt {
+        display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+        padding: 12px 13px; font: inherit; text-align: left; cursor: pointer;
+        border: 1px solid rgba(128,128,128,.28); border-radius: 10px; background: #fff;
+        transition: border-color .12s, box-shadow .12s, transform .12s
+      }
+      .cv-fmt:hover:not(:disabled) {
+        border-color: #6264a7; box-shadow: 0 3px 12px rgba(98,100,167,.16); transform: translateY(-1px)
+      }
+      .cv-fmt.on { border-color: #6264a7; border-width: 2px; padding: 11px 12px; background: rgba(98,100,167,.07) }
+      .cv-fmt .glyph { font-size: 20px; line-height: 1.3 }
+      .cv-fmt b { font-size: 13.5px }
+      .cv-fmt small { opacity: .6; font-size: 11px }
+      /* A format this server cannot produce still shows, so the page is the
+         honest list of what converts to what rather than of what happens to be
+         installed today. */
+      .cv-fmt.blocked { opacity: .5; cursor: not-allowed }
+      .cv-fmt.blocked small { color: #93233a; opacity: .9 }
+
+      .dt-job {
+        display: flex; align-items: flex-start; gap: 12px; padding: 9px 12px;
+        border: 1px solid rgba(128,128,128,.25); border-radius: 7px; font-size: 13px; margin-bottom: 7px
+      }
+      .dt-job .grow { flex: 1; min-width: 0 }
+      .dt-bar { height: 4px; border-radius: 999px; background: rgba(128,128,128,.22); margin-top: 5px }
+      .dt-bar i { display: block; height: 100%; border-radius: 999px; background: #6264a7; transition: width .3s }
+      .dt-st { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(128,128,128,.35) }
+      .dt-st.done { border-color: #237b4b; color: #237b4b }
+      .dt-st.failed, .dt-st.interrupted { border-color: #c4314b; color: #c4314b }
+      .dt-out { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 5px }
+    </style>
+  </head>
+  <body>
+    <div class="appbar">
+      <span class="brand" data-i18n="brand.name">PDF Helper</span>
+      <a class="backlink" href="/" style="margin-left:8px" data-i18n="dt.back">&larr; All tools</a>
+      <span class="spacer"></span>
+      <button class="lang-chip" id="lang" type="button">中文</button>
+    </div>
+
+    <main class="wrap">
+      <section class="greeting">
+        <h1 id="suite-name">Document Conversion Assistant</h1>
+        <p class="hint" id="suite-desc"></p>
+      </section>
+
+      <section class="card">
+        <p class="cv-step"><i>1</i><span data-i18n="conv.files">Your files</span></p>
+        <div class="dt-drop" id="drop" role="button" tabindex="0" data-i18n="conv.drop">
+          Drop files here, or click to choose
+        </div>
+        <input type="file" id="picker" multiple hidden />
+        <ul class="dt-files" id="files"></ul>
+      </section>
+
+      <!-- Nothing to choose between until there is a file to convert. -->
+      <section class="card" id="step2" hidden>
+        <p class="cv-step"><i>2</i><span data-i18n="conv.to">Convert to</span></p>
+        <div class="cv-formats" id="formats"></div>
+        <div id="options"></div>
+        <div class="form-row" style="align-items:center;margin-top:12px">
+          <button type="button" class="btn" id="run" data-i18n="conv.run">Convert</button>
+          <span style="flex:1"></span>
+        </div>
+      </section>
+
+      <p class="status-msg" id="msg" aria-live="polite"></p>
+
+      <section style="margin-top:26px">
+        <h2 style="font-size:15px;opacity:.75" data-i18n="conv.jobs">My conversions</h2>
+        <div id="jobs"><p class="empty" data-i18n="dt.noJobs">Nothing yet.</p></div>
+      </section>
+    </main>
+
+    <script src="/i18n.js?v=2026-08-21a"></script>
+    <script src="/app-convert.js?v=2026-08-21a"></script>
+  </body>
+</html>

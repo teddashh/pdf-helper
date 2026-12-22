@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Document Toolbox · PDF Helper</title>
+    <link rel="stylesheet" href="/teams.css?v=2026-08-21a" />
+    <style>
+      /* Tool panel */
+      .dt-drop {
+        border: 2px dashed rgba(128,128,128,.4); border-radius: 10px;
+        padding: 26px 18px; text-align: center; cursor: pointer; margin: 0 0 14px
+      }
+      .dt-drop.over { border-color: #6264a7; background: rgba(98,100,167,.08) }
+      .dt-files { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px }
+      .dt-file {
+        display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+        border: 1px solid rgba(128,128,128,.25); border-radius: 7px; font-size: 13px
+      }
+      .dt-file .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+      .dt-file small { opacity: .6 }
+
+      /* What this server cannot do, said before the upload rather than after.
+         Amber where some file kinds still work, red where none do. */
+      .dt-limits { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px }
+      .dt-limits li {
+        padding: 9px 12px; border-radius: 7px; font-size: 13px; line-height: 1.45;
+        border: 1px solid rgba(176,124,10,.45); background: rgba(176,124,10,.09); color: #7a5606
+      }
+      .dt-limits li.blocked {
+        border-color: rgba(196,49,75,.5); background: rgba(196,49,75,.09); color: #93233a
+      }
+
+      /* Jobs */
+      .dt-job {
+        display: flex; align-items: flex-start; gap: 12px; padding: 9px 12px;
+        border: 1px solid rgba(128,128,128,.25); border-radius: 7px; font-size: 13px; margin-bottom: 7px
+      }
+      .dt-job .grow { flex: 1; min-width: 0 }
+      .dt-bar { height: 4px; border-radius: 999px; background: rgba(128,128,128,.22); margin-top: 5px }
+      .dt-bar i { display: block; height: 100%; border-radius: 999px; background: #6264a7; transition: width .3s }
+      .dt-st { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(128,128,128,.35) }
+      .dt-st.done { border-color: #237b4b; color: #237b4b }
+      .dt-st.failed, .dt-st.interrupted { border-color: #c4314b; color: #c4314b }
+      .dt-out { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 5px }
+
+      /* Findings from the tools that inspect rather than transform */
+      .dt-report { margin-top: 6px; font-size: 12px }
+      .dt-report > summary { cursor: pointer; opacity: .7 }
+      .dt-report h4 { font-size: 12px; font-weight: 600; margin: 10px 0 3px; opacity: .8 }
+      /* Fixed layout keeps every column the same width. Auto layout reads
+         better for two-column tables but lets one long URL or filename push
+         the table past the card, so evenness wins. */
+      .dt-report table { border-collapse: collapse; width: 100%; table-layout: fixed }
+      .dt-report th, .dt-report td {
+        text-align: left; padding: 3px 10px 3px 0; vertical-align: top;
+        border-bottom: 1px solid rgba(128,128,128,.16); overflow-wrap: anywhere
+      }
+      .dt-report th { font-weight: 600; opacity: .6 }
+      .dt-report p { margin: 4px 0 }
+      /* What changed, inside a line the comparisons show whole. Colour alone
+         would not read on a monochrome print or to a colour-blind eye, so the
+         underline and the strike carry the meaning too. */
+      .dt-report ins {
+        background: rgba(34,150,83,.16); color: #17693b;
+        text-decoration: underline; text-decoration-thickness: 1px
+      }
+      .dt-report del { background: rgba(200,60,60,.14); color: #9c2b2b }
+
+      /* Page editor — the one tool whose interface is the page itself */
+      .ed-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px }
+      .ed-bar .grow { flex: 1 }
+      .ed-sep { width: 1px; align-self: stretch; background: rgba(128,128,128,.3) }
+      .ed-tools { display: flex; gap: 4px; flex-wrap: wrap }
+      .ed-tools button.on { background: #6264a7; border-color: #6264a7; color: #fff }
+      .ed-field { display: flex; align-items: center; gap: 5px; font-size: 12px; opacity: .85 }
+      .ed-field .input { width: 68px; padding: 3px 6px }
+      .ed-field input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid rgba(128,128,128,.4); border-radius: 5px; background: none }
+      #ed-name { width: 200px; padding: 4px 8px }
+      .ed-stage { overflow: auto; max-height: 74vh; padding: 16px; border-radius: 8px; background: rgba(128,128,128,.14) }
+      .ed-page { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 7px rgba(0,0,0,.28); user-select: none; touch-action: none }
+      .ed-page img { display: block; width: 100%; height: 100%; pointer-events: none }
+      /* The text already on the page. Invisible until pointed at, because the
+         page has to look like the document until you reach for something. */
+      .ed-span { position: absolute; cursor: text; border-radius: 2px }
+      .ed-span:hover { background: rgba(98,100,167,.16); outline: 1px solid rgba(98,100,167,.85) }
+      .ed-item { position: absolute; box-sizing: border-box }
+      .ed-item.sel { outline: 1.5px solid #6264a7; outline-offset: 1px }
+      .ed-grip { position: absolute; width: 11px; height: 11px; background: #6264a7; border: 1px solid #fff; border-radius: 2px }
+      .ed-grip.br { right: -6px; bottom: -6px; cursor: nwse-resize }
+      .ed-grip.a { left: -6px; top: -6px; cursor: move }
+      .ed-grip.b { right: -6px; bottom: -6px; cursor: move }
+      /* Erasing really does leave white paper, so the preview covers what is
+         under it. Anything less and the old words show through the new ones and
+         nobody can read what they are about to produce. The dashed red edge is
+         what says something was taken out rather than nothing being there. */
+      .ed-erase { background: #fff; border: 1px dashed rgba(196,49,75,.9) }
+      .ed-text textarea {
+        width: 100%; height: 100%; border: 0; padding: 0; margin: 0; background: transparent;
+        resize: none; overflow: hidden; line-height: 1.16; font-family: Helvetica, Arial, sans-serif
+      }
+      .ed-text textarea:focus { outline: 1px dotted rgba(98,100,167,.9) }
+    </style>
+  </head>
+  <body>
+    <div class="appbar">
+      <span class="brand" data-i18n="brand.name">PDF Helper</span>
+      <a class="backlink" id="back" href="/" style="margin-left:8px" data-i18n="dt.back">&larr; All tools</a>
+      <span class="spacer"></span>
+      <button class="lang-chip" id="lang" type="button">中文</button>
+    </div>
+
+    <main class="wrap">
+      <!-- Filled in from the tool named in location.hash. -->
+      <section class="greeting">
+        <h1 id="tool-name">🧰 Document Toolbox</h1>
+        <p class="hint" id="tool-desc"></p>
+      </section>
+
+      <p class="empty" id="no-tool" hidden></p>
+
+      <section id="panel" hidden>
+        <div class="card">
+          <ul class="dt-limits" id="limits" hidden></ul>
+          <div class="dt-drop" id="drop" role="button" tabindex="0">
+            <div data-i18n="dt.dropHere">Drop files here, or click to choose</div>
+            <small class="hint" id="accepts"></small>
+          </div>
+          <input type="file" id="picker" multiple hidden />
+          <ul class="dt-files" id="files"></ul>
+
+          <div id="options"></div>
+
+          <div class="form-row" style="align-items:center;margin-top:12px">
+            <button type="button" class="btn" id="run" data-i18n="dt.run">Run</button>
+            <span class="grow" style="flex:1"></span>
+            <span class="status-msg" id="msg" aria-live="polite"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Page editor. Shown instead of the panel above for tools whose UI is
+           the page itself; see app-editor.js. -->
+      <section id="editor" hidden>
+        <div class="card" id="ed-open">
+          <div class="dt-drop" id="ed-drop" role="button" tabindex="0">
+            <div data-i18n="ed.dropPdf">Drop a PDF here, or click to choose</div>
+          </div>
+          <input type="file" id="ed-picker" accept=".pdf,application/pdf" hidden />
+          <input type="file" id="ed-image-picker" accept=".png,.jpg,.jpeg,.gif,.bmp,.tif,.tiff,.webp" hidden />
+          <p class="status-msg" id="ed-msg" aria-live="polite"></p>
+        </div>
+
+        <div class="card" id="ed-work" hidden>
+          <div class="ed-bar">
+            <div class="ed-tools" id="ed-tools"></div>
+            <span class="ed-sep"></span>
+            <label class="ed-field"><span data-i18n="ed.colour">Colour</span>
+              <input type="color" id="ed-colour" value="#c4314b" /></label>
+            <label class="ed-field"><span data-i18n="ed.size">Size</span>
+              <input type="number" class="input" id="ed-size" min="4" max="96" step="1" value="12" /></label>
+            <span class="grow"></span>
+            <button type="button" class="btn ghost sm" id="ed-delete" data-i18n="ed.delete">Delete</button>
+            <button type="button" class="btn ghost sm" id="ed-close" data-i18n="ed.startOver">Start over</button>
+          </div>
+          <div class="ed-bar">
+            <button type="button" class="btn ghost sm" id="ed-prev">‹</button>
+            <span class="hint" id="ed-pageno"></span>
+            <button type="button" class="btn ghost sm" id="ed-next">›</button>
+            <span class="ed-sep"></span>
+            <button type="button" class="btn ghost sm" id="ed-out">−</button>
+            <span class="hint" id="ed-zoom">100%</span>
+            <button type="button" class="btn ghost sm" id="ed-in">+</button>
+            <span class="grow"></span>
+            <input class="input" id="ed-name" placeholder="edited.pdf" />
+            <button type="button" class="btn" id="ed-apply" data-i18n="ed.apply">Apply</button>
+          </div>
+          <p class="hint" id="ed-help"></p>
+          <div class="ed-stage" id="ed-stage"></div>
+        </div>
+      </section>
+
+      <!-- Jobs -->
+      <section style="margin-top:26px">
+        <h2 style="font-size:15px;opacity:.75" data-i18n="dt.jobs">My jobs</h2>
+        <div id="jobs"><p class="empty" data-i18n="dt.noJobs">Nothing yet.</p></div>
+      </section>
+    </main>
+
+    <script src="/i18n.js?v=2026-08-21a"></script>
+    <script src="/app-editor.js?v=2026-08-21a"></script>
+    <script src="/app-doctools.js?v=2026-08-21a"></script>
+  </body>
+</html>

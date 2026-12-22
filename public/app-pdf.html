@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PDF Editing Assistant · PDF Helper</title>
+    <link rel="stylesheet" href="/teams.css?v=2026-08-21a" />
+    <style>
+      .suite-search { margin: 0 0 20px }
+      .suite-search input {
+        width: 100%; max-width: 420px; padding: 10px 13px; font: inherit;
+        border: 1px solid rgba(128,128,128,.4); border-radius: 9px; background: #fff
+      }
+      .suite-group { margin: 0 0 26px }
+      .suite-group h2 {
+        display: flex; align-items: center; gap: 9px; margin: 0 0 11px;
+        font-size: 14px; letter-spacing: .02em
+      }
+      .suite-count {
+        font-size: 11px; font-weight: 700; opacity: .55;
+        border: 1px solid rgba(128,128,128,.35); border-radius: 999px; padding: 1px 8px
+      }
+      .suite-grid {
+        display: grid; gap: 11px;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr))
+      }
+      .suite-card {
+        display: flex; gap: 11px; align-items: flex-start; padding: 13px 14px;
+        border: 1px solid rgba(128,128,128,.25); border-radius: 10px;
+        background: #fff; text-decoration: none; color: inherit;
+        transition: border-color .12s, box-shadow .12s, transform .12s
+      }
+      .suite-card:hover {
+        border-color: #6264a7; box-shadow: 0 3px 12px rgba(98,100,167,.16);
+        transform: translateY(-1px)
+      }
+      .suite-card .glyph { font-size: 19px; line-height: 1.2 }
+      .suite-card .grow { min-width: 0 }
+      .suite-card b { display: block; font-size: 13.5px; margin-bottom: 3px }
+      .suite-card small { display: block; opacity: .68; font-size: 11.5px; line-height: 1.45 }
+      /* A tool this server cannot run still shows, so the menu is the honest
+         list of what exists rather than what happens to be installed today. */
+      .suite-card.blocked { opacity: .55 }
+      .suite-card .warn {
+        display: inline-block; margin-top: 5px; font-size: 10.5px; font-weight: 700;
+        color: #93233a; background: rgba(196,49,75,.1); border-radius: 5px; padding: 2px 6px
+      }
+      .suite-empty { opacity: .6; font-size: 13px }
+    </style>
+  </head>
+  <body>
+    <div class="appbar">
+      <span class="brand" data-i18n="brand.name">PDF Helper</span>
+      <a class="backlink" href="/" style="margin-left:8px" data-i18n="dt.back">&larr; All tools</a>
+      <span class="spacer"></span>
+      <button class="lang-chip" id="lang" type="button">中文</button>
+    </div>
+
+    <main class="wrap">
+      <section class="greeting">
+        <h1 id="suite-name">PDF Editing Assistant</h1>
+        <p class="hint" id="suite-desc"></p>
+      </section>
+
+      <div class="suite-search">
+        <input id="suite-q" type="search" autocomplete="off" />
+      </div>
+
+      <div id="suite-body"></div>
+    </main>
+
+    <script src="/i18n.js?v=2026-08-21a"></script>
+    <script src="/app-suite.js?v=2026-08-21a"></script>
+  </body>
+</html>
