@@ -59,3 +59,25 @@ test("booklet rejects unrecognized binding, paper and file counts", async () => 
   await assert.rejects(print("pdf-booklet", [input], { paper: "XL" }), { code: "bad_options" });
   await assert.rejects(print("pdf-booklet", [input, input]), { code: "bad_inputs" });
 });
+
+test("interleave reverses the back stack on request and keeps surplus pages and rotations", async () => {
+  const fronts = await fixture("fronts.pdf", { pages: 3, label: "F" });
+  const backs = await fixture("backs.pdf", { pages: 2, label: "B", rotation: 270 });
+  const file = await print("pdf-interleave", [fronts, backs], { reverseBacks: true });
+  const { pages } = await probe({ op: "dump", path: file.path });
+  assert.deepEqual(pages.map((p) => p.text), ["F1", "B2", "F2", "B1", "F3"]);
+  assert.deepEqual(pages.map((p) => p.rotation), [0, 270, 0, 270, 0]);
+
+  const flipped = await print("pdf-interleave", [backs, fronts]);
+  const result = await probe({ op: "dump", path: flipped.path });
+  assert.deepEqual(result.pages.map((p) => p.text), ["B1", "F1", "B2", "F2", "F3"]);
+});
+
+test("interleave requires two ordered inputs and a boolean reverse switch", async () => {
+  const tool = registry.catalogue().tools.find((item) => item.id === "pdf-interleave");
+  assert.ok(tool?.multiple && tool.ordered);
+  assert.deepEqual(tool.inputs.groups, [{ kinds: ["pdf"], count: 2 }]);
+  const input = await fixture("duplex.pdf", { pages: 1, label: "D" });
+  await assert.rejects(print("pdf-interleave", [input]), { code: "bad_inputs" });
+  await assert.rejects(print("pdf-interleave", [input, input], { reverseBacks: "false" }), { code: "bad_options" });
+});

@@ -1,5 +1,8 @@
 """Compose print-ready PDF pages in visual coordinates."""
 
+from contextlib import ExitStack
+from itertools import zip_longest
+
 import pymupdf as fitz
 from _pdfutil import describe, force_suffix, open_pdf, out_path, show_visual_page
 from _worker import WorkerError, progress, run
@@ -31,21 +34,48 @@ def booklet(output, source, options):
                 show_visual_page(sheet, box, source, index)
 
 
+def interleave(output, fronts, backs, options):
+    reverse = options.get("reverseBacks", False)
+    if not isinstance(reverse, bool):
+        raise WorkerError("reverseBacks must be true or false", "bad_options")
+
+    # Copy each stack as a unit to retain shared resources and internal links.
+    progress(15, "copying fronts")
+    output.insert_pdf(fronts)
+    progress(50, "copying backs")
+    output.insert_pdf(backs)
+    front_pages = range(len(fronts))
+    back_pages = range(len(fronts), len(output))
+    if reverse:
+        back_pages = back_pages[::-1]
+    pairs = zip_longest(front_pages, back_pages)
+    progress(85, "interleaving pages")
+    output.select([index for pair in pairs for index in pair if index is not None])
+
+
 def handle(payload):
-    if payload.get("op") != "booklet":
+    op = payload.get("op")
+    if op not in ("booklet", "interleave"):
         raise WorkerError("unknown print operation", "bad_op")
+    count = 2 if op == "interleave" else 1
     inputs = payload.get("inputs")
-    if not isinstance(inputs, list) or len(inputs) != 1:
-        raise WorkerError("choose one PDF", "bad_inputs")
+    if not isinstance(inputs, list) or len(inputs) != count or not all(isinstance(i, dict) for i in inputs):
+        raise WorkerError(f"expected {count} PDF file(s)", "bad_inputs")
     options = payload.get("options", {})
     out_dir = payload.get("outDir")
     if not out_dir or not isinstance(options, dict):
         raise WorkerError("invalid print request", "bad_request")
-    with open_pdf(inputs[0].get("path")) as source, fitz.open() as output:
-        if len(source) > MAX_PAGES:
+    with ExitStack() as stack, fitz.open() as output:
+        sources = [stack.enter_context(open_pdf(item.get("path"))) for item in inputs]
+        if sum(map(len, sources)) > MAX_PAGES:
             raise WorkerError(f"choose at most {MAX_PAGES} pages", "too_many_pages")
-        booklet(output, source, options)
-        path = out_path(out_dir, force_suffix(options.get("outputName") or "booklet.pdf", "pdf"))
+        if op == "interleave":
+            interleave(output, sources[0], sources[1], options)
+            name = "interleaved.pdf"
+        else:
+            booklet(output, sources[0], options)
+            name = "booklet.pdf"
+        path = out_path(out_dir, force_suffix(options.get("outputName") or name, "pdf"))
         output.save(path, garbage=3, deflate=True)
     progress(100, "done")
     return {"files": [describe(path)]}
