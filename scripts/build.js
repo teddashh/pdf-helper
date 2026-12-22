@@ -19,8 +19,8 @@ for (const name of files) {
   const source = fs.readFileSync(path.join("public", name), "utf8");
   if (name.endsWith(".js")) new vm.Script(source, { filename: name });
   if (name.endsWith(".html")) {
-    for (const [, asset] of source.matchAll(/(?:src|href)="\/([^"?]+\.(?:css|js))/g)) {
-      assert(files.includes(asset), asset);
+    for (const [, asset] of source.matchAll(/(?:src|href)="\/([^"?]+\.(?:css|m?js))/g)) {
+      assert(files.includes(asset) || studio.includes(path.join("public",asset)), asset);
     }
   }
 }
