@@ -1,10 +1,5 @@
 "use strict";
 
-// An assistant's menu page: the tools one suite gathers, grouped by what they
-// do. Which suite is decided by the URL (/apps/<id>), and the membership and
-// wording come from the server, so adding a tool to a suite needs no change
-// here. Each entry opens the single-tool runner the whole toolbox shares.
-
 (function () {
   const API = "/api/apps/doctools";
   const t = (k, p) => (window.I18N ? window.I18N.t(k, p) : k);
@@ -28,13 +23,9 @@
     security: "🔒",
   };
 
-  const suiteId = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
-  let catalogue = { categories: [], suites: [], tools: [] };
+  let catalogue = { categories: [], tools: [] };
   let query = "";
 
-  function tools() {
-    return catalogue.tools.filter((tool) => tool.suite === suiteId);
-  }
 
   function matches(tool) {
     if (!query) return true;
@@ -60,16 +51,12 @@
   }
 
   function render() {
-    const suite = catalogue.suites.find((s) => s.id === suiteId);
-    if (suite) {
-      $("suite-name").textContent = label(suite);
-      $("suite-desc").textContent = label(suite.desc);
-      document.title = label(suite) + " · " + t("brand.name");
-    }
+    $("suite-name").textContent = t("suite.title");
+    $("suite-desc").textContent = t("suite.description");
     document.getElementById("suite-q").placeholder = t("suite.search");
     document.getElementById("suite-q").setAttribute("aria-label", t("suite.search"));
 
-    const shown = tools().filter(matches);
+    const shown = catalogue.tools.filter(matches);
     if (!shown.length) {
       $("suite-body").innerHTML = `<p class="suite-empty">${esc(t("suite.none"))}</p>`;
       return;

@@ -90,7 +90,7 @@ async function settle(id) {
 test("serves the full catalogue with ready flags", async () => {
   const cat = await (await api("/catalogue")).json();
   assert.strictEqual(cat.categories.length, 5);
-  assert.strictEqual(cat.tools.length, 35);
+  assert.deepStrictEqual(cat.tools.map(t => t.id), require("../lib/doctools/registry").TOOLS.map(t => t.id));
   assert.ok(cat.tools.every((t) => t.id && t.en && t.zh && t.desc.zh));
   // The catalogue must not leak how tools are wired up server-side.
   assert.ok(cat.tools.every((t) => !("worker" in t)));

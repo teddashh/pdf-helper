@@ -31,7 +31,10 @@
       "dt.cancel": "Cancel",
       "dt.report": "What was found",
       "dt.loadError": "Could not load the tool list.",
-      "suite.search": "Search these tools",
+      "suite.title": "PDF tools",
+      "suite.description": "Process files on this device. Only translation sends text to a configured provider.",
+      "suite.convert": "Convert files",
+      "suite.search": "Search by task or format",
       "suite.none": "No tool here matches that.",
       "conv.files": "Your files",
       "conv.drop": "Drop files here, or click to choose",
@@ -121,6 +124,9 @@
       "dt.cancel": "取消",
       "dt.report": "檢查結果",
       "dt.loadError": "無法載入工具清單。",
+      "suite.title": "PDF 工具",
+      "suite.description": "檔案在本機處理。只有翻譯會將文字傳送至已設定的服務。",
+      "suite.convert": "快速轉檔",
       "suite.search": "搜尋這些工具",
       "suite.none": "這裡沒有符合的工具。",
       "conv.files": "您的檔案",
@@ -222,6 +228,10 @@
     });
     document.documentElement.lang = getLang() === "zh" ? "zh-Hant" : "en";
   }
+
+  const language = document.getElementById("lang");
+  language.textContent = getLang() === "zh" ? "English" : "繁體中文";
+  language.addEventListener("click", () => setLang(getLang() === "zh" ? "en" : "zh"));
 
   window.I18N = { getLang, setLang, t, tFor, applyStatic };
 

@@ -49,7 +49,9 @@ body {
   border-radius: 8px;
   background: transparent;
   cursor: pointer;
-  line-height: 0;
+  color: inherit;
+  min-height: 32px;
+  padding-inline: 10px;
 }
 .lang-chip:hover { background: rgba(255, 255, 255, 0.14); }
 
@@ -171,3 +173,16 @@ body {
 select.input { cursor: pointer; }
 
 .btn.sm { padding: 6px 12px; font-size: 13px; }
+
+
+.greeting p { font-size: 14px; margin-top: 8px; }
+.appbar { flex-wrap: wrap; }
+.appbar .brand { white-space: nowrap; }
+.greeting, .card, .suite-card { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .wrap, .appbar { padding-inline: 12px; }
+  .appbar { gap: 8px; }
+  .btn, .lang-chip, .backlink { min-height: 44px; }
+  .backlink { display: inline-flex; align-items: center; }
+  input.input, select.input, textarea.input { font-size: 16px; }
+}

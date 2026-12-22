@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PDF Editing Assistant · PDF Helper</title>
+    <title>PDF tools · PDF Helper</title>
     <link rel="stylesheet" href="/teams.css?v=2026-08-21a" />
     <style>
-      .suite-search { margin: 0 0 20px }
+      .suite-search { margin: 20px 0 }
       .suite-search input {
-        width: 100%; max-width: 420px; padding: 10px 13px; font: inherit;
+        width: 100%; max-width: 560px; padding: 10px 13px; font: inherit;
         border: 1px solid rgba(128,128,128,.4); border-radius: 9px; background: #fff
       }
       .suite-group { margin: 0 0 26px }
@@ -22,7 +22,7 @@
       }
       .suite-grid {
         display: grid; gap: 11px;
-        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr))
+        grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr))
       }
       .suite-card {
         display: flex; gap: 11px; align-items: flex-start; padding: 13px 14px;
@@ -36,8 +36,8 @@
       }
       .suite-card .glyph { font-size: 19px; line-height: 1.2 }
       .suite-card .grow { min-width: 0 }
-      .suite-card b { display: block; font-size: 13.5px; margin-bottom: 3px }
-      .suite-card small { display: block; opacity: .68; font-size: 11.5px; line-height: 1.45 }
+      .suite-card b { display: block; font-size: 15px; margin-bottom: 3px }
+      .suite-card small { display: block; opacity: .68; font-size: 13px; line-height: 1.45 }
       /* A tool this server cannot run still shows, so the menu is the honest
          list of what exists rather than what happens to be installed today. */
       .suite-card.blocked { opacity: .55 }
@@ -51,14 +51,14 @@
   <body>
     <div class="appbar">
       <span class="brand" data-i18n="brand.name">PDF Helper</span>
-      <a class="backlink" href="/" style="margin-left:8px" data-i18n="dt.back">&larr; All tools</a>
+      <a class="backlink" href="/apps/convert" data-i18n="suite.convert">Convert files</a>
       <span class="spacer"></span>
       <button class="lang-chip" id="lang" type="button">中文</button>
     </div>
 
     <main class="wrap">
       <section class="greeting">
-        <h1 id="suite-name">PDF Editing Assistant</h1>
+        <h1 id="suite-name">PDF tools</h1>
         <p class="hint" id="suite-desc"></p>
       </section>
 
