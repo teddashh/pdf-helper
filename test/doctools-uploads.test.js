@@ -136,3 +136,23 @@ test("sweep removes staged files past their TTL", () => {
   assert.strictEqual(store.sweep(Date.now() + 5000), 1);
   assert.throws(() => store.get("a@example.com", handle.id), (e) => e.statusCode === 404);
 });
+
+test("text upload checks complete UTF-8 sequences and rejects binary tails", () => {
+  const prefix = "a".repeat(4095);
+  assert.strictEqual(sniff(Buffer.from(prefix + "繁體中文"), "summary.md"), "md");
+  assert.strictEqual(sniff(Buffer.from(prefix + "🌕"), "notes.txt"), "txt");
+  assert.strictEqual(sniff(Buffer.from(prefix + "later\0"), "notes.csv"), null);
+  assert.strictEqual(sniff(Buffer.concat([Buffer.from(prefix + "later"), Buffer.from([0xc0])]), "notes.txt"), null);
+});
+
+test("format lookup only accepts declared extensions and package identifiers", () => {
+  const ole = Buffer.from("d0cf11e0a1b11ae1", "hex");
+  for (const name of ["text.constructor", "doc.__proto__"]) {
+    assert.strictEqual(sniff(Buffer.from("text"), name), null);
+    assert.strictEqual(sniff(ole, name), "ole");
+    assert.strictEqual(sniff(ooxmlPackage(), name), "zip");
+  }
+  assert.strictEqual(sniff(odfPackage("constructor"), "text.odt"), "zip");
+  assert.strictEqual(sniff(ole, "REPORT.DOC"), "doc");
+  assert.strictEqual(sniff(ooxmlPackage(), "slides.PPTM"), "pptx");
+});
