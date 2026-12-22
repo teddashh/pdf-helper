@@ -144,9 +144,13 @@ def _already_written(page):
 
 def _picture(page):
     """The page as Tesseract wants to see it: grey, at the resolution it likes."""
-    pixmap = render_page(page, dpi=READ_DPI)
+    # A camera image without DPI metadata may look poster-sized. Bound
+    # supersampling while keeping A4 and Letter scans at the requested DPI.
+    area = max(page.rect.get_area(), 1)
+    dpi = min(READ_DPI, max(1, int(72 * (12_000_000 / area) ** 0.5)))
+    pixmap = render_page(page, dpi=dpi)
     picture = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-    return picture.convert("L")
+    return picture.convert("L"), dpi
 
 
 def _which_way_up(picture):
@@ -248,9 +252,9 @@ def _origin(box, turn):
     return (x, y + h * 0.84)
 
 
-def _write(page, lines, turn, picture):
+def _write(page, lines, turn, picture, dpi):
     """Put the recognised lines onto the page in invisible ink."""
-    scale = 72.0 / READ_DPI
+    scale = 72.0 / dpi
     written = 0
     for line in lines:
         text = line["text"]
@@ -296,7 +300,8 @@ def _as_pdf(item):
             f"'{name}' is neither a PDF nor a picture this can read", "bad_input"
         ) from exc
     try:
-        return fitz.open("pdf", fitz.open(path).convert_to_pdf())
+        with fitz.open(path) as photo:
+            return fitz.open("pdf", photo.convert_to_pdf())
     except Exception as exc:
         raise WorkerError(f"'{name}' could not be turned into a page", "bad_input") from exc
 
@@ -326,11 +331,11 @@ def _read_document(item, options, languages, out_dir, share):
             if skip_written and _already_written(page):
                 tally["skipped"] += 1
                 continue
-            picture = _picture(page)
+            picture, dpi = _picture(page)
             turn = _which_way_up(picture)
             upright = picture.rotate(-turn, expand=True) if turn else picture
             lines = _lines(upright, languages)
-            tally["lines"] += _write(page, lines, turn, picture)
+            tally["lines"] += _write(page, lines, turn, picture, dpi)
             tally["read"] += 1
             if turn:
                 tally["turned"] += 1
