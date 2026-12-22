@@ -87,3 +87,20 @@ test("imported servers isolate provider opt-in and support localized assets", as
   assert.ok(tools.find(t => t.id === "translate-doc").limits?.some(l => l.level === "blocked"));
   assert.equal(process.env.OPENAI_API_KEY, "local-test");
 });
+
+test("the app and browser engine share a loopback origin with no public job store", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-assets-"));
+  const server = start(0, dir);
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port;
+  for (const name of ["pdf.min.mjs", "pdf.worker.min.mjs", "pdf-lib.min.mjs"]) {
+    const r = await fetch(base + "/studio/vendor/" + name, {method:"HEAD"});
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("content-type"), /javascript/);
+  }
+  assert.equal((await fetch(base + "/studio/../doctools.sqlite")).status, 404);
+});
