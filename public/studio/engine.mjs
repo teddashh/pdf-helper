@@ -1,0 +1,76 @@
+import { maxPages } from "./plan.mjs";
+
+const asset = path => new URL("vendor/" + path, import.meta.url).href;
+export const maxBytes = 60 * 1024 * 1024;
+
+export async function openSource(file, signal) {
+  if (!file.size || file.size > maxBytes) throw new RangeError("limit");
+  const reader = await import(asset("pdf.min.mjs"));
+  reader.GlobalWorkerOptions.workerSrc = asset("pdf.worker.min.mjs");
+  const data = new Uint8Array(await file.arrayBuffer());
+  signal.throwIfAborted();
+  const task = reader.getDocument({
+    data, cMapUrl:asset("cmaps/"), standardFontDataUrl:asset("standard_fonts/"),
+    iccUrl:asset("iccs/"), wasmUrl:asset("wasm/"), useWasm:false,
+    maxImageSize: 32_000_000, stopAtErrors:true, disableWorkerRendering:true,
+  });
+  const stop = () => void task.destroy();
+  signal.addEventListener("abort", stop, {once:true});
+  try {
+    const pdf = await task.promise;
+    if (!pdf.numPages || pdf.numPages > maxPages) throw new RangeError("limit");
+    if ((await pdf.getFieldObjects()) || pdf.isPureXfa) throw new Error("form");
+    signal.throwIfAborted();
+    return {file, pdf};
+  } catch (e) {
+    await task.destroy();
+    throw e;
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
+export async function drawPage(sources, item, canvas, edge, signal) {
+  const page = await sources[item.source].pdf.getPage(item.index + 1);
+  signal.throwIfAborted();
+  const rotation = (page.rotate + item.angle) % 360;
+  const box = page.getViewport({scale:1, rotation});
+  const longest = Math.max(box.width, box.height);
+  if (!Number.isFinite(longest) || longest < 1) throw new Error("page");
+  const viewport = page.getViewport({scale:edge / longest, rotation});
+  canvas.width = Math.max(1, Math.round(viewport.width));
+  canvas.height = Math.max(1, Math.round(viewport.height));
+  const paint = page.render({canvas, viewport});
+  const cancel = () => paint.cancel();
+  signal.addEventListener("abort", cancel, {once:true});
+  try {
+    await paint.promise;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    page.cleanup();
+  }
+}
+
+// Copy all pages of each source together to share embedded fonts and images.
+// Install the copies in output order, including repeated source page indices.
+export async function assemble(sources, pages) {
+  const {PDFDocument, degrees} = await import(asset("pdf-lib.min.mjs"));
+  const output = await PDFDocument.create();
+  const copies = new Array(pages.length);
+  const byFile = new Map();
+  pages.forEach((item, at) => {
+    if (!byFile.has(item.source)) byFile.set(item.source, []);
+    byFile.get(item.source).push(at);
+  });
+  for (const [id, positions] of byFile) {
+    const doc = await PDFDocument.load(await sources[id].file.arrayBuffer(), {updateMetadata:false});
+    const group = await output.copyPages(doc, positions.map(at => pages[at].index));
+    positions.forEach((at, i) => {
+      const copy = group[i];
+      copy.setRotation(degrees((copy.getRotation().angle + pages[at].angle) % 360));
+      copies[at] = copy;
+    });
+  }
+  for (const page of copies) output.addPage(page);
+  return output.save();
+}

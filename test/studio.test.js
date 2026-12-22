@@ -63,3 +63,18 @@ test("guard ranges, undo limits and the last page", async () => {
   while (p.canUndo) { p.history(-1); count++; }
   assert.equal(count, 50);
 });
+
+test("export preserves page boxes, rotations, independent duplicates and interleaved sources", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,degrees} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  async function source(sizes) {
+    const doc = await PDFDocument.create();
+    sizes.forEach(([width, angle]) => doc.addPage([width, 500]).setRotation(degrees(angle)));
+    return { file: new File([await doc.save()], "example.pdf") };
+  }
+  const sources = [await source([[200, 90],[250,0]]), await source([[300,270]])];
+  const pages = [[1,0,90],[0,1,90],[0,0,0],[1,0,180],[0,0,90]]
+    .map(([source,index,angle])=>({source,index,angle}));
+  const out = await PDFDocument.load(await assemble(sources, pages));
+  assert.deepEqual(out.getPages().map(p=>[p.getWidth(),p.getRotation().angle]), [[300,0],[250,90],[200,90],[300,90],[200,180]]);
+});
