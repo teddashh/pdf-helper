@@ -95,6 +95,7 @@
   let staged = []; // uploads: { id, name, kind, bytes }
   let chosen = ""; // the output format, once picked
   let pollTimer = null;
+  let submitting = false;
 
   const toolOf = (route) => catalogue.tools.find((x) => x.id === route.tool);
   const family = () => (staged.length ? FAMILY[staged[0].kind] : "");
@@ -324,11 +325,13 @@
       return;
     }
     $("formats").innerHTML = available.map(formatCard).join("");
-    document.getElementById("run").disabled = !route();
+    uploads.update();
     renderOptions();
   }
 
-  async function addFiles(list) {
+  const uploads = window.DocResults.wireUploads(addFiles, () => !submitting && !!route() && !unavailable(route()));
+
+  async function addFiles(list, _id, signal) {
     const incoming = [...list];
     if (!catalogue.tools.length) {
       $("msg").textContent = t("dt.nextLoading");
@@ -344,6 +347,7 @@
         const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
           method: "POST",
           headers: { "content-type": "application/octet-stream" },
+          signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
           body: file,
         });
         const body = await res.json();
@@ -380,6 +384,7 @@
   }
 
   async function run() {
+    if (document.getElementById("run").disabled) return;
     if (!staged.length) {
       $("msg").textContent = t("dt.pickFirst");
       return;
@@ -393,7 +398,8 @@
       $("msg").textContent = invalid;
       return;
     }
-    document.getElementById("run").disabled = true;
+    submitting = true;
+    uploads.update();
     $("msg").textContent = t("dt.submitting");
     try {
       const res = await fetch(`${API}/jobs`, {
@@ -415,7 +421,8 @@
     } catch (e) {
       $("msg").textContent = e.message;
     } finally {
-      document.getElementById("run").disabled = false;
+      submitting = false;
+      uploads.update();
     }
   }
 
@@ -465,31 +472,6 @@
   }
 
   // ---- wiring -------------------------------------------------------------
-
-  $("drop").addEventListener("click", () => document.getElementById("picker").click());
-  $("drop").addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    document.getElementById("picker").click();
-  });
-  document.getElementById("picker").addEventListener("change", (e) => {
-    if (!(e.target instanceof HTMLInputElement)) return;
-    addFiles([...e.target.files]);
-    e.target.value = "";
-  });
-  for (const name of ["dragenter", "dragover"]) {
-    $("drop").addEventListener(name, (e) => {
-      e.preventDefault();
-      $("drop").classList.add("over");
-    });
-  }
-  for (const name of ["dragleave", "drop"]) {
-    $("drop").addEventListener(name, () => $("drop").classList.remove("over"));
-  }
-  $("drop").addEventListener("drop", (e) => {
-    e.preventDefault();
-    addFiles([...e.dataTransfer.files]);
-  });
 
   $("files").addEventListener("click", (e) => {
     const mover = e.target instanceof Element && e.target.closest("[data-move]");

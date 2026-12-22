@@ -89,6 +89,28 @@ async function checkChain() {
     await page.waitForFunction(() => globalThis.document.getElementById("msg").textContent.includes("expired"));
     assert.equal(page.url(), base + "/apps/doctools#pdf-merge");
     assert.equal(await page.locator(".dt-file").count(), 0);
+    // Two drops can arrive before the first upload finishes. A fast second
+    // response must not change merge order or allow a partial submission.
+    for (const [path,ext] of [["/apps/doctools#pdf-merge","pdf"],["/apps/convert","png"]]) {
+      await page.goto(base+path);
+      await page.waitForSelector("#drop");
+      const bytes = fs.readFileSync(ext === "pdf" ? "public/studio/sample.pdf" : file);
+      const add = name => page.setInputFiles("#picker", {name:name+"."+ext, mimeType:"application/octet-stream",buffer:bytes});
+      const hold = new AbortController();
+      const pending = once(hold.signal,"abort");
+      await page.route("**/uploads?name=first.*", async r => {
+        await pending;
+        await r.continue();
+      }, { times:1 });
+      await add("first");
+      await add("second");
+      const locked = await page.isDisabled("#run");
+      hold.abort();
+      assert(locked,"Run enabled during upload");
+      await page.locator(".dt-file").nth(1).waitFor();
+      assert.match(await page.locator(".dt-file").first().textContent(), /first/);
+      assert.match(await page.locator(".dt-file").nth(1).textContent(), /second/);
+    }
     assert.deepEqual(errors, []);
     console.log("One upload, three jobs, two validated Studio links and expired handle recovery");
   } finally {

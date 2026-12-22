@@ -110,5 +110,57 @@
     };
   }
 
-  window.DocResults = { files, wire };
+  // Preserve the order of separate drops, including a staged job result.
+  // Changing tools discards queued reads and aborts the old network request.
+  function wireUploads(consume, ready) {
+    const picker = document.getElementById("picker");
+    const drop = document.getElementById("drop");
+    const run = document.getElementById("run");
+    let controller = new AbortController();
+    let queue = [];
+    const update = () => { run.disabled = !!queue.length || !ready(); };
+    async function enqueue(files, uploadId = "") {
+      queue.push({ files, uploadId });
+      if (queue.length > 1) return;
+      const {signal} = controller;
+      update();
+      while (queue.length && !signal.aborted) {
+        const item = queue[0];
+        try {
+          await consume(item.files,item.uploadId,signal);
+        } catch {
+          if (!signal.aborted) document.getElementById("msg").textContent = t("dt.nextFailed");
+        }
+        if (!signal.aborted) queue.shift();
+      }
+      if (!signal.aborted) update();
+    }
+    picker.onchange = () => {
+      void enqueue([...picker.files]);
+      picker.value = "";
+    };
+    drop.onclick = () => picker.click();
+    drop.onkeydown = event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      picker.click();
+    };
+    drop.ondragenter = drop.ondragover = event => {
+      event.preventDefault();
+      drop.classList.add("over");
+    };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = event => {
+      event.preventDefault();
+      drop.classList.remove("over");
+      if (event.dataTransfer?.files.length) void enqueue([...event.dataTransfer.files]);
+    };
+    return { enqueue, update, reset() {
+      controller.abort();
+      controller = new AbortController();
+      queue = [];
+    }};
+  }
+
+  window.DocResults = { files, wire, wireUploads };
 })();
