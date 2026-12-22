@@ -3,6 +3,7 @@
     "target": "ES2023",
     "module": "Node16",
     "checkJs": true,
+    "resolveJsonModule": true,
     "noEmit": true,
     "skipLibCheck": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"]

@@ -62,11 +62,18 @@ function start(port = 3000, directory = process.env.PDF_DATA_DIR || path.join(os
   return server;
 }
 
+function configureTranslation(env) {
+  if (env.PDF_ENABLE_TRANSLATION === "1") return;
+  const { providers } = require("./lib/ai/agents.config.json");
+  for (const provider of Object.values(providers)) delete env[provider.api_key_env];
+}
+
 if (require.main === module) {
+  configureTranslation(process.env);
   const port = Number(process.env.PORT || 3000);
   const server = start(port);
   server.once("listening", () => console.log("PDF Helper http://127.0.0.1:" + port));
   for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => server.close());
 }
 
-module.exports = { start };
+module.exports = { start, configureTranslation };

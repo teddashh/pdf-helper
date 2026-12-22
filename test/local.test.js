@@ -29,3 +29,14 @@ test("loopback server restricts hosts, origins and upload ownership", async t =>
   assert.equal(await remove({}), false);
   assert.equal(await remove({ cookie }), true);
 });
+
+test("inherited provider credentials require an explicit translation opt-in", () => {
+  const { configureTranslation } = require("../server");
+  const credentials = { OPENAI_API_KEY: "test", GOOGLE_API_KEY: "test", ANTHROPIC_API_KEY: "test", PORT: "3000" };
+  const disabled = { ...credentials };
+  configureTranslation(disabled);
+  assert.deepEqual(disabled, { PORT: "3000" });
+  const enabled = { ...credentials, PDF_ENABLE_TRANSLATION: "1" };
+  configureTranslation(enabled);
+  assert.equal(enabled.OPENAI_API_KEY, "test");
+});
