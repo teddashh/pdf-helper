@@ -49,6 +49,23 @@ async function checkStudio() {
     await page.setInputFiles("#ps-files",["public/studio/sample.pdf","public/studio/sample.pdf"]);
     await tiles.nth(11).waitFor();
     assert.equal(await tiles.count(),12);
+    if (!process.env.STUDIO_URL) {
+      let sent = 0;
+      page.on("request", r => { if (r.method() === "POST" && r.url().includes("/uploads?")) sent++; });
+      await page.fill("#ps-range","2-5");
+      await click("select");
+      await page.selectOption("#ps-scope","selection");
+      await click("send");
+      await page.selectOption("#next-tool","pdf-booklet");
+      await page.click("#next-run");
+      await page.waitForSelector(".dt-file");
+      await page.click("#run");
+      await page.locator("a.dt-studio").first().click();
+      await page.waitForSelector(".sheet canvas[data-painted]");
+      assert.equal(await tiles.count(),2);
+      assert.equal(sent,1);
+      assert.equal(new URL(page.url()).search,"");
+    }
     assert.deepEqual(errors,[]);
     console.log("Studio PDF render, edit, preview, download and multi-file import passed");
   } finally {

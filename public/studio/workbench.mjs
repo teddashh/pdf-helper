@@ -119,6 +119,7 @@ async function mount() {
     get("redo").disabled = busy || !plan.canRedo;
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
     for (const id of ["reset","all","select","scope"]) get(id).disabled = busy || !n;
+    get("send").disabled = get("export").disabled;
     get("add").disabled = busy;
     range.disabled = busy || !n;
     get("cancel").hidden = !reading;
@@ -355,16 +356,27 @@ async function mount() {
     if (e.key === "Delete") get("delete").click();
   };
 
+  async function compose() {
+    const pages = get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
+    return new Blob([await assemble(sources,pages)], {type:"application/pdf"});
+  }
+  if (root.hasAttribute("data-local")) {
+    const catalogue = window.pdfCatalogue;
+    catalogue.then(data => {
+      if (!data) return;
+      const button = get("send");
+      window.DocResults.wire(data, {button, compose, leave() { dirty = false; }});
+      button.hidden = false;
+    });
+  }
   get("export").onclick = async () => {
     const selection = get("scope").value === "selection";
-    const pages = selection ? plan.selection.map(i => plan.pages[i]) : plan.pages;
     busy = true;
     controls();
     notice(ui("Preparing PDF…","正在輸出 PDF…"));
     let failure;
     try {
-      const result = await assemble(sources,pages);
-      const url = URL.createObjectURL(new Blob([result],{type:"application/pdf"}));
+      const url = URL.createObjectURL(await compose());
       const link = document.createElement("a");
       link.download = "studio.pdf";
       link.href = url;

@@ -19,7 +19,7 @@
     }).join("");
   }
 
-  function wire(catalogue) {
+  function wire(catalogue, studio = null) {
     const lang = window.I18N.getLang();
     const dialog = document.createElement("dialog");
     dialog.className = "card dt-next";
@@ -49,16 +49,23 @@
     }
     let endpoint;
     let request;
-    document.getElementById("jobs").addEventListener("click", e => {
-      const trigger = e.target instanceof Element && e.target.closest("button[data-continue]");
-      if (!(trigger instanceof HTMLButtonElement)) return;
-      const { continue: job, file } = trigger.dataset;
-      endpoint = resultUrl(job, file) + "/stage";
+    const show = file => {
       dialog.querySelector(".dt-filename").textContent = file;
       message.textContent = "";
       picker.disabled = false;
       run.disabled = !picker.value;
       dialog.showModal();
+    };
+    if (studio) {
+      studio.button.onclick = () => show(lang === "zh" ?
+        "只將輸出 PDF 傳到此工具伺服器。接續處理後，瀏覽器中的編排紀錄會清除。" :
+        "Only the output PDF goes to this tool server. Continuing clears the browser layout history.");
+    } else document.getElementById("jobs").addEventListener("click", e => {
+      const trigger = e.target instanceof Element && e.target.closest("button[data-continue]");
+      if (!(trigger instanceof HTMLButtonElement)) return;
+      const { continue: job, file } = trigger.dataset;
+      endpoint = resultUrl(job, file) + "/stage";
+      show(file);
     });
     dialog.querySelector("button").onclick = () => dialog.close();
     dialog.onclose = () => request?.abort();
@@ -68,12 +75,15 @@
       run.disabled = picker.disabled = true;
       message.textContent = "";
       try {
-        const res = await fetch(endpoint, { method: "POST", signal });
+        const body = studio ? await studio.compose() : undefined;
+        signal.throwIfAborted();
+        const res = await fetch(studio ? base + "/uploads?name=studio.pdf" : endpoint, {method:"POST", body, signal});
         if (res.status === 413) throw new Error(t("dt.nextLarge"));
         if (res.status === 410 || res.status === 404) throw new Error(t("dt.nextMissing"));
         if (!res.ok) throw new Error(t("dt.nextFailed"));
         const { id } = await res.json();
         if (dialog.open && !signal.aborted) {
+          studio?.leave();
           location.assign("/apps/doctools?upload=" + encodeURIComponent(id) + "#" + encodeURIComponent(picker.value));
         }
       } catch (error) {

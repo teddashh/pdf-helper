@@ -16,8 +16,9 @@ interface Document {
 }
 
 interface Window {
+  pdfCatalogue: Promise<object | void>
   DocResults: {
     files(job: object, escape: (value: string) => string): string
-    wire(catalogue: object): void
+    wire(catalogue: object, studio?: { button: HTMLButtonElement, compose(): Promise<Blob>, leave(): void }): void
   }
 }
