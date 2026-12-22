@@ -18,6 +18,7 @@ interface Document {
 interface Window {
   pdfCatalogue: Promise<object | void>
   DocResults: {
+    watchJobs(render: (job: object) => string, include?: (job: {tool: string}) => boolean): () => Promise<void>
     wireUploads(consume: (files: File[], id: string, signal: AbortSignal) => Promise<void>, ready: () => boolean): {
       enqueue(files: File[], id?: string): Promise<void>
       update(): void

@@ -111,6 +111,26 @@ async function checkChain() {
       assert.match(await page.locator(".dt-file").first().textContent(), /first/);
       assert.match(await page.locator(".dt-file").nth(1).textContent(), /second/);
     }
+    // Hold the initial refresh. Only the more recent job list should win.
+    const delayed = new AbortController();
+    const release = once(delayed.signal,"abort");
+    let reads = 0;
+    const job = {id:"dj-"+"a".repeat(32),tool:"pdf-merge",status:"running"};
+    await page.route("**/doctools/jobs", async route => {
+      if (++reads === 1) {
+        await release;
+        await route.fulfill({json:{jobs:[]}});
+      } else await route.fulfill({json:{jobs:[job]}});
+    });
+    await page.route("**/jobs/*/cancel", route=>route.fulfill({status:503}));
+    await page.goto(base+"/apps/doctools#pdf-merge");
+    await page.waitForSelector("#drop");
+    await page.evaluate(()=>globalThis.document.dispatchEvent(new Event("doctools:job")));
+    await page.waitForSelector("[data-cancel]");
+    delayed.abort();
+    await page.click("[data-cancel]", {timeout:4000});
+    await page.waitForSelector("#job-alert:not(:empty)",{timeout:4000});
+    assert.match(await page.textContent("#job-alert"),/cancel/i);
     assert.deepEqual(errors, []);
     console.log("One upload, three jobs, two validated Studio links and expired handle recovery");
   } finally {

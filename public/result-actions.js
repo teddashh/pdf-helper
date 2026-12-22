@@ -162,5 +162,66 @@
     }};
   }
 
-  window.DocResults = { files, wire, wireUploads };
+  /** @param {(job: {tool: string}) => boolean} [include] */
+  function watchJobs(jobHtml, include = () => true) {
+    const list = document.getElementById("jobs");
+    const alert = document.createElement("p");
+    alert.id = "job-alert";
+    alert.className = "status-msg err";
+    alert.setAttribute("role","status");
+    list.before(alert);
+    let latest;
+    let timer;
+    const cancelling = new Set();
+    async function refresh() {
+      clearTimeout(timer);
+      latest?.abort();
+      const current = new AbortController();
+      latest = current;
+      try {
+        const res = await fetch(base + "/jobs", {
+          signal: AbortSignal.any([current.signal, AbortSignal.timeout(30000)])
+        });
+        if (!res.ok) throw new Error(res.statusText);
+        const jobs = (await res.json()).jobs.filter(include);
+        if (current.signal.aborted) return;
+        if (jobs.length) {
+          list.innerHTML = jobs.map(jobHtml).join("");
+          for (const button of list.querySelectorAll("button[data-cancel]")) {
+            if (button instanceof HTMLButtonElement) button.disabled = cancelling.has(button.dataset.cancel);
+          }
+        } else list.textContent = t("dt.noJobs");
+        if (jobs.some(job => job.status === "queued" || job.status === "running")) {
+          timer = setTimeout(refresh,1200);
+        }
+      } catch {
+        if (current.signal.aborted) return;
+        list.textContent = t("dt.jobsOffline");
+        timer = setTimeout(refresh,3000);
+      }
+    }
+    list.addEventListener("click", async e => {
+      const button = e.target instanceof Element && e.target.closest("[data-cancel]");
+      if (!(button instanceof HTMLButtonElement)) return;
+      const id = button.dataset.cancel;
+      if (cancelling.has(id)) return;
+      cancelling.add(id);
+      button.disabled = true;
+      alert.textContent = "";
+      try {
+        const res = await fetch(base+"/jobs/"+encodeURIComponent(id)+"/cancel",{
+          method:"POST",signal:AbortSignal.timeout(30000)
+        });
+        if (!res.ok) throw new Error(res.statusText);
+      } catch {
+        alert.textContent = t("dt.cancelFailed");
+      } finally {
+        cancelling.delete(id);
+        void refresh();
+      }
+    });
+    return refresh;
+  }
+
+  window.DocResults = { files, wire, wireUploads, watchJobs };
 })();

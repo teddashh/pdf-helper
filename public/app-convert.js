@@ -94,7 +94,6 @@
   let catalogue = { suites: [], tools: [] };
   let staged = []; // uploads: { id, name, kind, bytes }
   let chosen = ""; // the output format, once picked
-  let pollTimer = null;
   let submitting = false;
 
   const toolOf = (route) => catalogue.tools.find((x) => x.id === route.tool);
@@ -448,28 +447,7 @@
     );
   }
 
-  async function refreshJobs() {
-    let jobs = [];
-    try {
-      const res = await fetch(`${API}/jobs`);
-      if (!res.ok) throw new Error(String(res.status));
-      // Only conversions: this page is not the toolbox's job list, and a PDF
-      // being stamped somewhere else is nothing to do with what is asked here.
-      jobs = ((await res.json()).jobs || []).filter((j) => CONVERTERS.has(j.tool));
-    } catch {
-      $("jobs").innerHTML = `<p class="empty">${esc(t("dt.jobsOffline"))}</p>`;
-      clearTimeout(pollTimer);
-      pollTimer = setTimeout(refreshJobs, 3000);
-      return;
-    }
-    $("jobs").innerHTML = jobs.length
-      ? jobs.map(jobHtml).join("")
-      : `<p class="empty">${esc(t("dt.noJobs"))}</p>`;
-
-    const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
-    clearTimeout(pollTimer);
-    if (busy) pollTimer = setTimeout(refreshJobs, 1200);
-  }
+  const refreshJobs = window.DocResults.watchJobs(jobHtml, job => CONVERTERS.has(job.tool));
 
   // ---- wiring -------------------------------------------------------------
 
@@ -499,12 +477,6 @@
   });
 
   document.getElementById("run").addEventListener("click", run);
-  $("jobs").addEventListener("click", async (e) => {
-    const button = e.target instanceof Element && e.target.closest("[data-cancel]");
-    if (!(button instanceof HTMLButtonElement)) return;
-    await fetch(`${API}/jobs/${encodeURIComponent(button.dataset.cancel)}/cancel`, { method: "POST" });
-    refreshJobs();
-  });
 
   async function load() {
     try {

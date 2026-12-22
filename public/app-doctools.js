@@ -45,7 +45,6 @@
   let catalogue = { categories: [], tools: [] };
   let current = null; // the open tool
   let staged = []; // uploads for the open tool: { id, name, bytes }
-  let pollTimer = null;
   let submitting = false;
   const reportOpen = new Map(); // job id -> whether the user expanded its report
 
@@ -577,27 +576,7 @@
     );
   }
 
-  async function refreshJobs() {
-    let jobs = [];
-    try {
-      const res = await fetch(`${API}/jobs`);
-      if (!res.ok) throw new Error(String(res.status));
-      jobs = (await res.json()).jobs || [];
-    } catch {
-      $("jobs").innerHTML = `<p class="empty">${esc(t("dt.jobsOffline"))}</p>`;
-      clearTimeout(pollTimer);
-      pollTimer = setTimeout(refreshJobs, 3000);
-      return;
-    }
-    $("jobs").innerHTML = jobs.length
-      ? jobs.map(jobHtml).join("")
-      : `<p class="empty">${esc(t("dt.noJobs"))}</p>`;
-
-    // Only poll while something is actually moving.
-    const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
-    clearTimeout(pollTimer);
-    if (busy) pollTimer = setTimeout(refreshJobs, 1200);
-  }
+  const refreshJobs = window.DocResults.watchJobs(jobHtml);
 
   // ---- wiring ------------------------------------------------------------
 
@@ -634,13 +613,6 @@
     true
   );
 
-  $("jobs").addEventListener("click", async (e) => {
-    const button = e.target instanceof Element && e.target.closest("[data-cancel]");
-    if (!(button instanceof HTMLButtonElement)) return;
-    button.disabled = true;
-    await fetch(`${API}/jobs/${encodeURIComponent(button.dataset.cancel)}/cancel`, { method: "POST" });
-    refreshJobs();
-  });
 
   (async function start() {
     try {
