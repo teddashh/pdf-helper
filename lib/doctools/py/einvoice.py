@@ -23,7 +23,14 @@ import os
 import cv2
 import numpy as np
 import pymupdf as fitz
-from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages
+from _pdfutil import (
+    describe,
+    force_suffix,
+    open_pdf,
+    out_path,
+    parse_pages,
+    render_page,
+)
 from _taiwan import roc_date, valid_vat
 from _worker import WorkerError, progress, run
 from PIL import Image
@@ -305,7 +312,7 @@ def _from_pdf(item, options):
     pages = []
     try:
         for index in parse_pages(options.get("pages"), doc.page_count):
-            pixmap = doc[index].get_pixmap(dpi=dpi, colorspace=fitz.csGRAY)
+            pixmap = render_page(doc[index], dpi=dpi, colorspace=fitz.csGRAY)
             image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
                 pixmap.height, pixmap.width
             )

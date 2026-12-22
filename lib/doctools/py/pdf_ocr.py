@@ -30,6 +30,7 @@ from _pdfutil import (
     font_for,
     force_suffix,
     open_pdf,
+    render_page,
     to_page_point,
     unique_out_path,
 )
@@ -143,7 +144,7 @@ def _already_written(page):
 
 def _picture(page):
     """The page as Tesseract wants to see it: grey, at the resolution it likes."""
-    pixmap = page.get_pixmap(dpi=READ_DPI)
+    pixmap = render_page(page, dpi=READ_DPI)
     picture = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     return picture.convert("L")
 

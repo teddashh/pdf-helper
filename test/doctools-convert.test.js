@@ -234,3 +234,15 @@ test("table detection can be turned off", async () => {
   assert.doesNotMatch(md, /\| --- \|/);
   assert.match(md, /North/, "the cell text still comes through, just as prose");
 });
+
+test("pixel limits are checked before allocating a raster", async () => {
+  const file = { name: "banner.pdf", path: path.join(work, "banner.pdf") };
+  await probe({ op: "make_blank", path: file.path, width: 12000, height: 10 });
+  await assert.rejects(convert({
+    op: "to-image", inputs: [file], outDir: outDir("huge"), options: { dpi: 300 },
+  }), { code: "render_limit" });
+  const result = await convert({
+    op: "to-image", inputs: [file], outDir: outDir("small"), options: { dpi: 72 },
+  });
+  assert.equal(result.files.length, 1);
+});

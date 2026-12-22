@@ -26,6 +26,7 @@ from _pdfutil import (
     force_suffix,
     open_pdf,
     out_path,
+    render_page,
     to_page_point,
     to_page_rect,
     to_visual_rect,
@@ -163,7 +164,7 @@ def op_open(payload, out_dir):
             progress(int(index / shown * 90), f"page {index + 1}/{shown}")
             page = doc[index]
             name = f"page-{index + 1}.png"
-            page.get_pixmap(dpi=PREVIEW_DPI, alpha=False).save(out_path(out_dir, name))
+            render_page(page, dpi=PREVIEW_DPI, alpha=False).save(out_path(out_dir, name))
             files.append(describe(out_path(out_dir, name)))
             pages.append({
                 "number": index + 1,

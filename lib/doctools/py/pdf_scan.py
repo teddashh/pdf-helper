@@ -12,7 +12,14 @@ page is drawn clipped, so it stays vector and its text stays selectable.
 import os
 
 import pymupdf as fitz
-from _pdfutil import describe, force_suffix, out_path, parse_pages, show_visual_page
+from _pdfutil import (
+    describe,
+    force_suffix,
+    out_path,
+    parse_pages,
+    render_page,
+    show_visual_page,
+)
 from _worker import WorkerError, progress, run
 from PIL import Image
 
@@ -95,7 +102,7 @@ def _content_box(page, threshold):
     Returns None when the page is blank, which is worth telling the user about
     rather than quietly placing an empty rectangle.
     """
-    pix = page.get_pixmap(dpi=PROBE_DPI, colorspace=fitz.csGRAY)
+    pix = render_page(page, dpi=PROBE_DPI, colorspace=fitz.csGRAY)
     image = Image.frombytes("L", (pix.width, pix.height), pix.samples)
     # Everything paler than the threshold becomes pure white, so getbbox --
     # which trims zeros -- needs the image inverted first.

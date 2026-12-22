@@ -8,7 +8,14 @@ import os
 
 import _docmodel
 import pymupdf as fitz
-from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages
+from _pdfutil import (
+    describe,
+    force_suffix,
+    open_pdf,
+    out_path,
+    parse_pages,
+    render_page,
+)
 from _worker import WorkerError, progress, run
 
 SAVE = {"garbage": 4, "deflate": True}
@@ -71,7 +78,7 @@ def op_to_image(payload, out_dir):
             progress(int(count / len(indices) * 95), f"page {index + 1}/{len(indices)}")
             # JPEG has no alpha channel, so never ask for one; a transparent
             # PNG of a white page is also rarely what anyone wants.
-            pixmap = doc[index].get_pixmap(dpi=dpi, alpha=False)
+            pixmap = render_page(doc[index], dpi=dpi, alpha=False)
             path = out_path(out_dir, f"{stem}_p{index + 1:03d}.{fmt}")
             if fmt == "jpg":
                 pixmap.save(path, jpg_quality=_int(options, "quality", 90, 40, 100))

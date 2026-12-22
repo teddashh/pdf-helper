@@ -14,7 +14,14 @@ import os
 import shutil
 import tempfile
 
-from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages
+from _pdfutil import (
+    describe,
+    force_suffix,
+    open_pdf,
+    out_path,
+    parse_pages,
+    render_page,
+)
 from _worker import WorkerError, progress, run
 from pptx import Presentation
 from pptx.util import Emu
@@ -97,7 +104,7 @@ def op_from_pdf(payload, out_dir):
             progress(int(count / len(indices) * 90), f"page {index + 1}")
             page = doc[index]
             picture = os.path.join(scratch, f"{index}.png")
-            page.get_pixmap(dpi=dpi).save(picture)
+            render_page(page, dpi=dpi).save(picture)
 
             slide = deck.slides.add_slide(layout)
             slide.shapes.add_picture(picture, *_fit(page.rect, first.width, first.height))

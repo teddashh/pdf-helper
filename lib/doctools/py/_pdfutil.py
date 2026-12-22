@@ -1,5 +1,6 @@
 """Shared PDF helpers for the document-toolbox workers."""
 
+import math
 import os
 import re
 from collections import Counter
@@ -19,6 +20,7 @@ __all__ = [
     "open_pdf",
     "out_path",
     "parse_pages",
+    "render_page",
     "show_visual_page",
     "to_page_point",
     "to_page_rect",
@@ -59,6 +61,17 @@ def open_pdf(path, password=None):
         doc.close()
         raise WorkerError("this PDF has no pages", "empty_pdf")
     return doc
+
+
+def render_page(page, *, dpi, **kwargs):
+    """Reject extreme dimensions before allocating a page-sized pixel buffer."""
+    pixels = [side * dpi / 72 for side in (page.rect.width, page.rect.height)]
+    if not all(0 < side <= 32768 for side in pixels) or math.prod(map(math.ceil, pixels)) > 64_000_000:
+        raise WorkerError(
+            f"page {page.number + 1} is too large to render at {dpi} dpi; reduce its size or resolution",
+            "render_limit",
+        )
+    return page.get_pixmap(dpi=dpi, **kwargs)
 
 
 def to_page_point(page, point):
