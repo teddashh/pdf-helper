@@ -57,6 +57,26 @@ def _save_new(doc, out_dir, name):
     return describe(path)
 
 
+def _insert_pages(target, source, pages):
+    """Copy each contiguous run in one call, including reverse selections.
+
+    PyMuPDF checks the entire source for widgets on every insert_pdf call.
+    Keeping adjacent pages together also preserves links within the run.
+    """
+    start = 0
+    while start < len(pages):
+        end = start
+        step = 0
+        while end + 1 < len(pages):
+            delta = pages[end + 1] - pages[end]
+            if abs(delta) != 1 or (step and delta != step):
+                break
+            step = delta
+            end += 1
+        target.insert_pdf(source, from_page=pages[start], to_page=pages[end])
+        start = end + 1
+
+
 def op_merge(payload, out_dir):
     """Concatenate several PDFs, optionally bookmarking each source by name."""
     items = _inputs(payload)
@@ -73,10 +93,7 @@ def op_merge(payload, out_dir):
             try:
                 pages = parse_pages(item.get("pages"), src.page_count)
                 first = merged.page_count + 1
-                # from_page/to_page only take contiguous ranges, so a selection
-                # is inserted page by page to honour an arbitrary order.
-                for page_index in pages:
-                    merged.insert_pdf(src, from_page=page_index, to_page=page_index)
+                _insert_pages(merged, src, pages)
                 if bookmark and merged.page_count >= first:
                     toc.append([1, _stem(item.get("name")), first])
             finally:
@@ -138,8 +155,7 @@ def op_split(payload, out_dir):
             progress(int(index / len(chunks) * 95), f"writing {index + 1}/{len(chunks)}")
             part = fitz.open()
             try:
-                for page_index in pages:
-                    part.insert_pdf(src, from_page=page_index, to_page=page_index)
+                _insert_pages(part, src, pages)
                 files.append(_save_new(part, out_dir, f"{stem}_{label}.pdf"))
             finally:
                 part.close()
@@ -268,8 +284,7 @@ def _rebuild(doc, keep, out_dir, name):
         raise WorkerError("that would remove every page", "empty_result")
     built = fitz.open()
     try:
-        for page_index in keep:
-            built.insert_pdf(doc, from_page=page_index, to_page=page_index)
+        _insert_pages(built, doc, keep)
         return _save_new(built, out_dir, name)
     finally:
         built.close()

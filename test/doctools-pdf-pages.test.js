@@ -297,3 +297,36 @@ test("refuses to write outside the output directory", async () => {
   assert.strictEqual(path.dirname(files[0].path), fs.realpathSync(dir));
   assert.strictEqual(files[0].name, "escaped.pdf");
 });
+
+test("merge preserves mixed runs, rotations and reused inputs, deduplicating within each range", async () => {
+  const rotated = { path: path.join(work, "tilted.pdf"), name: "tilted.pdf" };
+  await probe({ op: "make", path: rotated.path, pages: 7, label: "p", rotation: 90 });
+  const { files } = await pdf({
+    op: "merge",
+    inputs: [{ ...rotated, pages: "5-7,3-1,2,4" }, { ...rotated, pages: "1-2" }, B],
+    options: { bookmarkPerFile: true },
+    outDir: outDir("runs"),
+  });
+  const { pages, toc } = await probe({ op: "dump", path: files[0].path });
+  assert.deepStrictEqual(pages.map((p) => p.text), [
+    "p5", "p6", "p7", "p3", "p2", "p1", "p4", "p1", "p2", "b1", "b2",
+  ]);
+  assert.deepStrictEqual(pages.map((p) => p.rotation), [...Array(9).fill(90), 0, 0]);
+  assert.deepStrictEqual(toc, [[1, "tilted", 1], [1, "tilted", 8], [1, "b", 10]]);
+});
+
+test("merge keeps editable fields, links and annotations in a multi-page form", async () => {
+  const form = { path: path.join(work, "fields.pdf"), name: "fields.pdf" };
+  const rich = { path: path.join(work, "marked.pdf"), name: "marked.pdf" };
+  await probe({ op: "make_form", path: form.path });
+  await probe({ op: "make_rich", path: rich.path });
+  const first = await pdf({ op: "merge", inputs: [form, rich], outDir: outDir("combine") });
+  const { files } = await pdf({ op: "merge", inputs: [A, ...first.files], outDir: outDir("append") });
+  const { fields } = await probe({ op: "form_fields", path: files[0].path });
+  assert.deepStrictEqual(fields.map((field) => field.name), ["name", "company", "agreed", "dept"]);
+  const { report } = await runWorker("pdf_security.py", {
+    op: "hidden-scan", inputs: files, outDir: outDir("scan-merged"),
+  });
+  assert.strictEqual(pair(report, "Summary", "External links"), "1");
+  assert.strictEqual(pair(report, "Summary", "Annotations"), "2");
+});
