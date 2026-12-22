@@ -49,3 +49,19 @@ test("cleanup refuses an empty output, invalid mode and extra files", async () =
   await assert.rejects(review("pdf-clean-pages", [empty], { mode: "no" }), { code: "bad_options" });
   await assert.rejects(review("pdf-clean-pages", [empty, empty]), { code: "bad_inputs" });
 });
+
+test("visual diff marks changed pixels, extra sheets and size changes", async () => {
+  const a = await source("A.pdf", { pages: 2 });
+  const b = await source("B.pdf", { label: "Other" });
+  const diff = await review("pdf-visual-diff", [a, b]);
+  assert.deepEqual(diff.report.sections[0].rows.map(r => r[1].en), ["Changed", "Removed"]);
+  assert.equal((await probe({ op: "dump", path: diff.files[0].path })).pages.length, 2);
+  const same = await review("pdf-visual-diff", [a, a], { changedOnly: true });
+  assert.equal(same.files.length, 0);
+  assert.equal(same.report.sections[0].rows[0][1].en, "Unchanged");
+  const other = await source("size.pdf", { width: 400, height: 600 });
+  const resized = await review("pdf-visual-diff", [other, a]);
+  assert.deepEqual(resized.report.sections[0].rows.map(r => r[1].en), ["Resized", "Added"]);
+  await assert.rejects(review("pdf-visual-diff", [a]), { code: "bad_inputs" });
+  await assert.rejects(review("pdf-visual-diff", [b, a], { threshold: 500 }), { code: "bad_options" });
+});

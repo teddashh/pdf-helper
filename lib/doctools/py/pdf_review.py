@@ -1,12 +1,13 @@
 """Use bounded page renders to inspect scans without changing the original."""
 
 import hashlib
+import io
 from contextlib import ExitStack
 
 import pymupdf as fitz
 from _pdfutil import describe, force_suffix, open_pdf, out_path
 from _worker import WorkerError, progress, run
-from PIL import Image
+from PIL import Image, ImageChops
 
 
 def _label(en, zh):
@@ -67,20 +68,69 @@ def _clean(doc, options, folder):
     return _review(title, [_label("Page", "頁碼"), _label("Reason", "原因")], rows, output)
 
 
+def _compare(before, after, options, folder):
+    threshold = options.get("threshold", 12)
+    only = options.get("changedOnly", False)
+    if type(threshold) not in (int, float) or not 0 <= threshold <= 254 or not isinstance(only, bool):
+        raise WorkerError("invalid comparison settings", "bad_options")
+    total = max(len(before), len(after))
+    if total > 100:
+        raise WorkerError("compare up to 100 pages per file", "too_many_pages")
+    rows = []
+    output = None
+    with fitz.open() as result:
+        for i in range(total):
+            progress(95 * i // total, f"{i + 1}/{total}")
+            left = before[i] if i < len(before) else None
+            right = after[i] if i < len(after) else None
+            view = _render(right if right is not None else left)
+            if left is None:
+                status = _label("Added", "新增")
+            elif right is None:
+                status = _label("Removed", "移除")
+            elif left.rect != right.rect:
+                status = _label("Resized", "尺寸改變")
+            else:
+                red, green, blue = ImageChops.difference(_render(left), view).split()
+                delta = ImageChops.lighter(red, ImageChops.lighter(green, blue))
+                mask = delta.point(lambda x: 255 if x > threshold else 0)
+                if mask.getbbox():
+                    status = _label("Changed", "有差異")
+                    view.paste((224, 0, 76), mask=mask)
+                else:
+                    status = _label("Unchanged", "相同")
+            rows.append([i + 1, status])
+            if only and status["en"] == "Unchanged":
+                continue
+            page = result.new_page(width=view.width + 24, height=view.height + 40)
+            page.insert_text((12, 18), f"{i + 1}   {status['en']}", fontsize=11)
+            image = io.BytesIO()
+            view.save(image, "PNG")
+            page.insert_image((12, 28, 12 + view.width, 28 + view.height), stream=image.getvalue())
+        if len(result):
+            output = out_path(folder, force_suffix(options.get("outputName") or "comparison.pdf", "pdf"))
+            result.save(output, deflate=True)
+    return _review(_label("Visual comparison", "視覺比對"),
+                   [_label("Page", "頁碼"), _label("Result", "結果")], rows, output)
+
+
 def handle(payload):
     inputs = payload.get("inputs")
     op = payload.get("op")
     options = payload.get("options", {})
-    if op != "clean":
+    if op not in ("clean", "compare"):
         raise WorkerError("unknown review operation", "bad_op")
-    if not isinstance(inputs, list) or len(inputs) != 1 or not all(isinstance(i, dict) for i in inputs):
-        raise WorkerError("choose one PDF", "bad_inputs")
+    count = 2 if op == "compare" else 1
+    if not isinstance(inputs, list) or len(inputs) != count or not all(isinstance(i, dict) for i in inputs):
+        raise WorkerError(f"choose {count} PDF file(s)", "bad_inputs")
     if not isinstance(options, dict) or not payload.get("outDir"):
         raise WorkerError("invalid request", "bad_options")
     with ExitStack() as stack:
         docs = [stack.enter_context(open_pdf(item.get("path"))) for item in inputs]
         if max(map(len, docs)) > 1000:
             raise WorkerError("review at most 1000 pages at once", "too_many_pages")
+        if op == "compare":
+            return _compare(*docs, options, payload["outDir"])
         return _clean(docs[0], options, payload["outDir"])
 
 
