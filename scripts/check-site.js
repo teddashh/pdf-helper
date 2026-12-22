@@ -18,6 +18,9 @@ async function checkSite() {
   try {
     const page = await browser.newPage({ locale: "en-US" });
     const errors = [];
+    page.on("request", r => {
+      if (r.method() !== "GET" || new URL(r.url()).origin !== new URL(url).origin || r.url().includes("/api/")) errors.push(r.url());
+    });
     page.on("pageerror", e => errors.push(e.message));
     page.on("response", r => { if (r.status() >= 400) errors.push(r.url()); });
     page.on("requestfailed", r => errors.push(r.url()));
@@ -26,10 +29,15 @@ async function checkSite() {
       await page.setViewportSize({ width, height: 920 });
       await page.goto(url);
       await page.waitForSelector("article");
+      await page.waitForFunction(()=>globalThis.document.querySelectorAll(".sheet canvas[data-painted]").length===6);
+      assert.equal(await page.isVisible("#ps-send"),false);
       for (const locale of ["en", "zh-Hant"]) {
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
         assert.equal(await page.locator("article").count(), TOOLS.length);
+        assert.equal(await page.textContent("#studio h1"),locale === "en" ? "Page Studio" : "頁面工作台");
+        assert.equal(await page.locator(".sheet").count(),6);
+        await page.evaluate(()=>globalThis.scrollTo(0,0));
         const invalid = await page.locator('a[href^="#"]').evaluateAll(links =>
           links.map(el => el.getAttribute("href")).filter(href => !globalThis.document.querySelector(href)));
         assert.deepEqual(invalid, []);

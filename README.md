@@ -2,7 +2,19 @@
 
 [繁體中文](README.zh-TW.md) · [Interactive catalogue](https://teddashh.github.io/pdf-helper/) · [Dependencies and references](UPSTREAMS.md)
 
-Run 40 document tools on your computer. Reorder scanned pages, fill forms, add stamps, extract text with OCR, convert Office files, compare two revisions or prepare a folded booklet. The [catalogue](https://teddashh.github.io/pdf-helper/#catalogue) lets you try the page layout without sending a file anywhere.
+Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illustrated field guide or drop in your files. The static site reads and writes PDFs in your browser. [Install locally](#installation) to run the 40 document tools, including OCR, forms, stamps, visual comparison and Office conversion.
+
+![Page Studio showing six illustrated PDF pages, page controls and print settings](docs/studio.png)
+
+## Page Studio
+
+1. Search for `coast` in the sample and click **Select matches**. Choose **Selection only** and **A4 booklet · left**. Click a sheet side to inspect the pair. Download the PDF, print duplex with short-edge flip and fold.
+2. Adding PDFs replaces the sample. Click a page, use the corner checkboxes, Shift-click a range or enter `1, 3-6`. Drag to move a group or use Earlier and Later. Rotate, reverse, duplicate or remove pages. Undo and redo retain up to 50 edits. Switching languages keeps the layout.
+3. For two scan stacks, add fronts first and backs second. Choose whether the backs were scanned in reverse. Allow one extra front for a final single-sided sheet. For unequal stacks use the local `pdf-interleave` tool.
+4. **Check blanks & duplicates** flags white pages without text and repeated 720 px previews with matching text and geometry. It skips annotated pages. Inspect candidates side by side before selecting and removing them. A low-resolution preview can miss details. Search requires a text layer. Run OCR first for scans.
+5. Choose original page size or an A4 or Letter booklet with left or right binding. In the installed app, **Continue with** sends just the composed PDF to the selected tool server. Save your layout first. Navigating away clears browser history for these edits. Job results can reopen in Studio or continue to a compatible tool without another browser upload.
+
+Studio accepts up to 12 files, 60 MiB and 500 pages in total, including retained sources for undo. Clear to start over. Use the dedicated tools for locked PDFs and form fields. Exports rebuild pages and omit internal destinations. Bookmarks and signatures may be lost. Booklets omit annotations. **Page selection and cropping are unsuitable for redaction.** Use the redaction tool to remove confidential content and verify the result.
 
 ## Installation
 
@@ -53,6 +65,14 @@ Under `/api/apps/doctools`, keep the same cookie jar for every request.
 3. Poll `GET /jobs/{id}` while status is `queued` or `running`. On `done`, read `result.report` and `result.files`. Download each URL-encoded filename from `GET /jobs/{id}/files/{name}`. Other terminal states are `failed`, `cancelled` and `interrupted`.
 4. List recent jobs with `GET /jobs`, cancel with `POST /jobs/{id}/cancel` or remove a staged input after processing with `DELETE /uploads/{id}`.
 
+For the next job, send an empty `POST /jobs/{id}/files/{name}/stage` for a completed PDF result. The server checks ownership, filename, size and PDF signature, then makes an independent staged copy. Inspect its metadata with `GET /uploads/{id}`. Pass the returned upload ID in the next job's `uploadIds`. Both endpoints require the original session. An expired result must be regenerated. Insert these commands at the end of `docs/booklet.sh` before the cookie jar is removed.
+
+```sh
+next=$(curl -fsS -b "$jar" -X POST "$api/jobs/$job/files/booklet.pdf/stage" | jq -er .id)
+curl -fsS -b "$jar" "$api/uploads/$next"
+curl -fsS -b "$jar" --json "$(jq -nc --arg id "$next" '{tool:"pdf-wordcount",uploadIds:[$id],options:{}}')" "$api/jobs"
+```
+
 ## Runtime and privacy
 
 The server binds to 127.0.0.1. Use it on a trusted computer. Anyone with access to the data directory can read local files. A 30-day browser cookie scopes requests. The server checks file signatures, input combinations and schema types before dispatch. PDF password options stay in process memory. Other job settings and reports can contain document text.
@@ -77,10 +97,29 @@ npm run typecheck
 npm run lint
 npm test
 npm run smoke
+node scripts/check-chain.js
+node scripts/check-studio.js
 npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-The release passed 584 tests. Chromium verified six PDF downloads, the editor and the converter. The application serves 110,402 static bytes and 92 paired messages. [The benchmark](scripts/benchmark_merge.py) merges two 96-page PDFs on PyMuPDF 2.3. One warm-up pair preceded seven measured pairs with alternating order. On the test host under load, batching contiguous page ranges reduced median process time from 4,436.5 to 1,103.5 ms (75.1%). Text, rotation, bookmarks, links and 36 dpi renders matched in all runs. Times depend on hardware and input.
+The release passed 602 tests. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 101 message pairs, 120,115 bytes of top-level assets and 5,235,020 bytes in Studio, including the browser engines and font resources.
 
-`npm run site` builds the static catalogue into `_site/` from [the tool registry](lib/doctools/registry.js) and [the application stylesheet](public/teams.css). The site contains no processing server. With Pages configured for GitHub Actions, publish the default branch using `gh workflow run pages.yml --ref main`. The workflow publishes only the static build.
+Each benchmark used one warm-up and seven alternating measured pairs on this host. The values are medians. Other hardware and documents will give different results.
+
+| Operation | Earlier | Current | Output check |
+|---|---:|---:|---|
+| Rotate one of six visible pages in Chromium | 86.1 ms | 29.1 ms | Reused five thumbnails. All six images matched pixel for pixel. |
+| Submit and cancel 40 jobs with 2,500 archived and 100 pending | 176.49 ms | 76.18 ms | Matching job states and ordering with separate SQLite indexes for pending work. |
+| Merge two 96-page PDFs on PyMuPDF 2.3 | 4,436.5 ms | 1,103.5 ms | Contiguous inserts preserved text, rotation, bookmarks, links and 36 dpi renders. |
+
+Use a checkout that contains the earlier Studio revision to reproduce the browser comparison.
+
+```sh
+node scripts/benchmark_queue.js
+before=$(mktemp -d)
+git archive 4565aa3 public | tar -x -C "$before"
+node scripts/benchmark_studio.js "$before"
+```
+
+`npm run site` builds the [catalogue](lib/doctools/registry.js) and the same browser Studio under `_site/`. Preview with `python -m http.server 8000 --bind 127.0.0.1 --directory _site`. The site has no document server. After merging to `main`, publish with `gh workflow run pages.yml --repo teddashh/pdf-helper --ref main`. The manual workflow deploys only the generated static files.

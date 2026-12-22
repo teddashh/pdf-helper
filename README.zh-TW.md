@@ -2,7 +2,19 @@
 
 [English](README.md) · [互動展示](https://teddashh.github.io/pdf-helper/) · [上游版本與參考來源](UPSTREAMS.md)
 
-在自己的電腦使用 40 項文件工具。可以整理掃描頁、填表用印、OCR 辨識、轉換 Office 檔案、比對改稿或排版小冊。[展示頁](https://teddashh.github.io/pdf-helper/#catalogue)只用頁碼模擬排版，無須提供文件。
+在[頁面工作台](https://teddashh.github.io/pdf-helper/)直接編輯 PDF。可以先試六頁插畫圖鑑，或拖入自己的檔案。靜態展示頁在瀏覽器讀寫 PDF。[安裝本機版](#安裝)後，另可使用 40 項文件工具，包含 OCR、填表、用印、版本比對與 Office 轉檔。
+
+![頁面工作台顯示六頁插畫圖鑑、選頁工具與列印設定](docs/studio.zh-TW.png)
+
+## 頁面工作台
+
+1. 在範例搜尋 `coast`，按「選取符合頁面」，選「只匯出選取頁」及「A4 小冊 · 左裝訂」。按任一面查看兩頁並排的內容。下載後雙面列印，沿短邊翻頁，再對摺成冊。
+2. 加入 PDF 會取代範例。可用角落勾選框、Shift 連選或輸入 `1, 3-6`。拖曳整組頁面，也可用前移、後移、旋轉、反序、複製和移除。保留最近 50 次編輯以便復原或重做，切換語言也會保留編排。
+3. 兩疊掃描稿依序加入正面、背面。若第二疊是倒序，勾選「背面為反序掃描」再交錯合併。最後一張單面可多一頁正面。其他不等長的組合請用本機工具 `pdf-interleave`。
+4. 「檢查空白與重複頁」找出無文字的全白頁，以及長邊 720 像素預覽、文字與幾何資訊均相符的頁面。含註解的頁面會略過。預覽可能漏掉細節，請並排核對後再選取移除。搜尋需要文字層，掃描稿請先做 OCR。
+5. 可保持原頁面尺寸，或輸出左裝訂、右裝訂的 A4 或 Letter 小冊。本機版「接著處理」只把編排後的 PDF 送到工具伺服器。離開會清除編排紀錄，請先下載要保留的版本。可從作業結果開回工作台，或直接轉到相容工具，無須重新上傳。
+
+工作台最多容納 12 份 PDF，合計 60 MiB、500 頁，包含為復原保留的來源。清空後可重新加入。加密文件與互動表單請先使用專用工具處理。輸出會重建頁面並移除內部跳頁連結，書籤與數位簽章可能失效。小冊省略註解。**選頁或裁切無法保證清除機密資訊。** 請用遮蔽工具實際移除內容並核對成品。
 
 ## 安裝
 
@@ -53,6 +65,14 @@ bash docs/booklet.sh
 3. 作業為 `queued` 或 `running` 時定期查詢 `GET /jobs/{id}`。完成後狀態為 `done`，讀取 `result.report` 和 `result.files`，將檔名做 URL 編碼，再用 `GET /jobs/{id}/files/{name}` 下載。其他終止狀態為 `failed`、`cancelled`、`interrupted`。
 4. 以 `GET /jobs` 查詢近期作業，`POST /jobs/{id}/cancel` 取消作業，處理完畢可用 `DELETE /uploads/{id}` 刪除暫存輸入。
 
+要接續處理，對已完成的 PDF 結果送出空的 `POST /jobs/{id}/files/{name}/stage`。伺服器核對擁有者、檔名、大小與 PDF 檔頭，建立獨立暫存副本。以 `GET /uploads/{id}` 讀取暫存資訊，把回傳的 ID 放進下一筆作業的 `uploadIds`。兩個端點都沿用原工作階段，過期的結果需重新產生。 可把以下指令放在 `docs/booklet.sh` 末尾，沿用尚未移除的 cookie 檔。
+
+```sh
+next=$(curl -fsS -b "$jar" -X POST "$api/jobs/$job/files/booklet.pdf/stage" | jq -er .id)
+curl -fsS -b "$jar" "$api/uploads/$next"
+curl -fsS -b "$jar" --json "$(jq -nc --arg id "$next" '{tool:"pdf-wordcount",uploadIds:[$id],options:{}}')" "$api/jobs"
+```
+
 ## 執行環境與隱私
 
 伺服器綁定 127.0.0.1，請在可信任的電腦執行。能讀取資料目錄的人也能讀取檔案。瀏覽器用 30 天有效的 Cookie 區隔作業。伺服器先檢查檔案特徵、輸入組合與欄位型別。PDF 密碼選項只留在程序記憶體，其他設定與報告可能含文件文字。
@@ -77,10 +97,29 @@ npm run typecheck
 npm run lint
 npm test
 npm run smoke
+node scripts/check-chain.js
+node scripts/check-studio.js
 npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-本版通過 584 項測試。Chromium 另驗證 6 種 PDF 下載流程、編輯器與轉檔入口。應用程式靜態檔合計 110,402 位元組，含 92 組雙語訊息。[效能量測](scripts/benchmark_merge.py)以 PyMuPDF 2.3 合併兩份各 96 頁的檔案。暖機一組後，交錯執行七組。這次主機有其他工作同時執行，逐頁插入改為整段插入，程序耗時中位數從 4,436.5 降到 1,103.5 毫秒，減少 75.1%。文字、旋轉、書籤、連結與 36 dpi 畫面均一致。實際時間依硬體及文件而異。
+本版通過 602 項測試。Chromium 逐一提交 27 個 PDF 工具及 5 個轉檔工具的作業並讀回檔案或報告。展示頁以 320、390、768、1,024、1,440 像素驗證繁中與英文。本機版含 101 組雙語訊息，頂層靜態檔 120,115 位元組，工作台含瀏覽器引擎及字型資源 5,235,020 位元組。
 
-`npm run site` 從[工具登錄表](lib/doctools/registry.js)與[應用程式樣式](public/teams.css)產生 `_site/`。靜態展示頁沒有文件處理伺服器。GitHub Pages 選用 GitHub Actions 後，以 `gh workflow run pages.yml --ref main` 發布預設分支的靜態檔。
+每項測試先暖機一組，再交錯量測七組。表中為本機耗時中位數，實際時間依裝置與文件而異。
+
+| 操作 | 原版 | 新版 | 輸出核對 |
+|---|---:|---:|---|
+| 在 Chromium 旋轉六頁中一頁 | 86.1 毫秒 | 29.1 毫秒 | 沿用五張縮圖，六張像素均一致 |
+| 已封存 2,500 筆、待處理 100 筆時，送出並取消 40 次 | 176.49 毫秒 | 76.18 毫秒 | SQLite 待處理作業獨立索引，作業狀態及順序一致 |
+| 用 PyMuPDF 2.3 合併兩份各 96 頁的 PDF | 4,436.5 毫秒 | 1,103.5 毫秒 | 整段插入，文字、旋轉、書籤、連結與 36 dpi 畫面一致 |
+
+要重跑瀏覽器效能比對，請在包含舊版工作台提交的版本庫執行。
+
+```sh
+node scripts/benchmark_queue.js
+before=$(mktemp -d)
+git archive 4565aa3 public | tar -x -C "$before"
+node scripts/benchmark_studio.js "$before"
+```
+
+`npm run site` 會依[工具登錄表](lib/doctools/registry.js)產生目錄，並把共用的工作台放入 `_site/`。執行 `python -m http.server 8000 --bind 127.0.0.1 --directory _site` 可預覽。靜態展示頁沒有文件處理伺服器。合併至 `main` 後，執行 `gh workflow run pages.yml --repo teddashh/pdf-helper --ref main`，原有手動工作流程只會部署建置產生的靜態檔。

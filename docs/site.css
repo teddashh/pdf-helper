@@ -3,10 +3,10 @@ body { line-height:1.55 }
 a { color:var(--tm-purple-deep); text-underline-offset:3px }
 .intro,.speed { display:grid; grid-template-columns:1fr 1fr; gap:40px; align-items:center }
 .intro { padding:24px 0 }
-h1 { font-size:clamp(30px,4vw,44px); line-height:1.16; margin:0; letter-spacing:-.03em }
+.intro > div:first-child h2 { font-size:clamp(23px,3vw,30px); line-height:1.16; margin:0; letter-spacing:-.03em }
 .intro p { font-size:18px; color:var(--tm-muted) }
 .intro .notice,.demo small,.speed p,#catalogue label,footer { font-size:14px; color:var(--tm-muted) }
-.btn { margin:4px 6px 0 0; font-weight:600; line-height:1.5 }
+.intro .btn { margin:4px 6px 0 0; font-weight:600; line-height:1.5 }
 .demo { padding:24px }
 .demo h2,.speed h2,h2 { font-size:21px; margin:0 }
 .controls,.sheets { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:14px 0; font-size:14px }
@@ -46,3 +46,10 @@ footer { display:flex; gap:20px; margin-top:24px }
   .sheets { gap:12px; font-size:13px }
 }
 @media (max-width:600px) { #results { grid-template-columns:1fr } }
+
+.wrap { max-width:1240px }
+.queue { margin-top:16px }
+.timings { display:grid; gap:14px; font-variant-numeric:tabular-nums }
+.timings div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px }
+.timings b { color:var(--tm-purple-deep) }
+@media (max-width:420px) { .appbar .shortcuts { display:none } }

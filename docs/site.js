@@ -1,6 +1,6 @@
-"use strict";
+import {bookletPairs} from "./studio/plan.mjs";
 const byId = id => document.getElementById(id);
-const labels = [...document.querySelectorAll("[data-zh]")];
+const labels = [...document.querySelectorAll(".appbar [data-zh], .wrap [data-zh]")];
 for (const label of labels) label.dataset.en = label.textContent;
 let lang = navigator.language.startsWith("zh") ? "zh" : "en";
 let entries = [];
@@ -9,11 +9,10 @@ function booklet() {
   const pages = byId("pages").valueAsNumber;
   const valid = Number.isInteger(pages) && pages > 0 && pages <= 2000;
   const padded = Math.ceil(pages / 4) * 4;
-  const pair = byId("binding").value === "right"
-    ? [1, padded, padded - 1, 2] : [padded, 1, 2, padded - 1];
+  const pair = valid ? bookletPairs(pages,byId("binding").value === "right").slice(0,2).flat() : [];
   document.querySelectorAll(".pair b").forEach((el, i) => {
-    el.classList.toggle("blank", !valid || pair[i] > pages);
-    el.textContent = !valid ? "–" : pair[i] <= pages ? pair[i] : lang === "zh" ? "空白" : "Blank";
+    el.classList.toggle("blank", pair[i] == null);
+    el.textContent = !valid ? "–" : pair[i] != null ? pair[i]+1 : lang === "zh" ? "空白" : "Blank";
   });
   const summary = lang === "zh" ? `共 ${padded / 4} 張紙，補 ${padded - pages} 頁空白` :
     `Sheets: ${padded / 4} · Blank pages: ${padded - pages}`;

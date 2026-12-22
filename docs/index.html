@@ -3,31 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Browse PDF Helper tools and preview a booklet. 在自己的電腦整理 PDF、比對掃描檔與排版小冊。">
+  <meta name="description" content="Edit, compare and print PDF pages in your browser. 在瀏覽器整理 PDF、核對掃描頁與排版小冊。">
   <title>PDF Helper</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="teams.css">
   <link rel="stylesheet" href="site.css">
-  <script src="site.js" defer></script>
+  <link rel="stylesheet" href="studio/panel.css">
+  <script type="module" src="site.js"></script>
+  <script type="module" src="studio/workbench.mjs"></script>
 </head>
 <body>
   <header class="appbar">
     <span class="brand">PDF Helper</span>
+    <a href="#catalogue" class="shortcuts" data-zh="工具目錄">Tools</a>
     <span class="spacer"></span>
     <a href="https://github.com/teddashh/pdf-helper">GitHub</a>
     <button type="button" id="lang" class="lang-chip">繁體中文</button>
   </header>
-  <main class="wrap">
+  <main>
+    <section id="studio" aria-label="PDF Studio"></section>
+    <div class="wrap">
     <section class="intro">
       <div>
-        <h1 data-zh="在自己的電腦整理 PDF">Work on PDFs locally</h1>
-        <p data-zh="把雙面掃描排回正確順序，找出重複頁，再用粉紅色標出改稿的地方。">Put scans back in order, find repeated pages and highlight revisions in pink.</p>
-        <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="本機安裝">Install locally</a>
+        <h2 data-zh="先試試這份六頁圖鑑">Try the six-page field guide</h2>
+        <p data-zh="在上方搜尋 coast，選取符合的頁面，將輸出範圍改成「只匯出選取頁」。選擇 A4 小冊後，按任一面核對頁序，再下載列印。">Search for coast above and select the matches. Choose Selection only and an A4 booklet. Click a sheet side to check the page order before downloading.</p>
+        <p data-zh="加入自己的 PDF 後，可拖曳重排、比對重複頁或交錯合併兩疊掃描頁。檔案全程留在瀏覽器。">Drop in your PDFs to reorder pages, compare duplicates or interleave two scans. Your files stay in the browser on this site.</p>
+        <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="安裝本機版">Install locally</a>
         <a class="btn ghost" href="#catalogue" data-zh="瀏覽工具">Explore tools</a>
-        <p class="notice" data-zh="展示頁只用頁碼模擬排版，不會要求上傳檔案。">This preview uses page numbers only. No file upload is needed.</p>
+        <p class="notice" data-zh="本機版另有 40 個工具。用「接著處理」將選頁送交 OCR 或編輯器，再從作業結果開回工作台。">The local app adds 40 tools. Use Continue with to send pages to OCR or the editor, then reopen the result in Studio.</p>
       </div>
       <div class="card demo">
-        <h2 data-zh="試排一本小冊">Try a booklet layout</h2>
+        <h2 data-zh="估算紙張用量">Estimate paper use</h2>
         <div class="controls">
           <label><span data-zh="原稿頁數">Pages</span>
             <input class="input" id="pages" type="number" min="1" max="2000" value="10">
@@ -48,12 +54,12 @@
       </div>
     </section>
     <section class="workflow">
-      <h2 data-zh="從掃描到列印">From scan to print</h2>
+      <h2 data-zh="本機版操作流程">A local workflow</h2>
       <ol>
         <li data-zh="正反面交錯合併">Interleave fronts and backs</li>
-        <li data-zh="沿書脊拆分跨頁">Split two-page scans</li>
+        <li data-zh="接著處理 → OCR">Continue with OCR</li>
         <li data-zh="預覽空白與重複頁">Review blank and repeated pages</li>
-        <li data-zh="比對兩版畫面">Compare revisions</li>
+        <li data-zh="開回工作台核對選頁">Reopen and inspect pages</li>
         <li data-zh="排版成冊">Print a booklet</li>
       </ol>
     </section>
@@ -68,8 +74,19 @@
         <div><span data-zh="整段插入">Contiguous ranges</span><strong>1,103.5 ms</strong></div>
       </div>
     </section>
+    <section class="card speed queue">
+      <div>
+        <h2 data-zh="佇列與縮圖效能">Queue and preview timing</h2>
+        <p data-zh="在 2,500 筆封存與 100 筆待處理作業下，送出並取消 40 次的耗時中位數減少 56.8%。六頁範例旋轉一頁時，保留五張縮圖，六張圖的像素皆相同。">With 2,500 archived and 100 pending jobs, 40 submit and cancel pairs took 56.8% less time. Rotating one page kept five thumbnails. All six matched the earlier renders pixel for pixel.</p>
+        <small data-zh="各測試暖機後交錯量測七組，取中位數。實際時間依裝置而異。">Medians of seven alternating pairs after warm-up. Times vary by device.</small>
+      </div>
+      <div class="timings">
+        <div><span data-zh="作業佇列">Job queue</span><b>176.49 → 76.18 ms</b></div>
+        <div><span data-zh="旋轉後更新縮圖">Thumbnail update</span><b>86.1 → 29.1 ms</b></div>
+      </div>
+    </section>
     <section id="catalogue">
-      <div class="heading"><h2 data-zh="工具目錄">Tool catalogue</h2><output id="count" for="search"></output></div>
+      <div class="heading"><h2 data-zh="本機工具目錄">Local tool catalogue</h2><output id="count" for="search"></output></div>
       <label for="search" data-zh="依名稱、功能或工具 ID 搜尋">Search by name, description or tool ID</label>
       <input class="input" type="search" id="search" autocomplete="off" placeholder="OCR, pdf-merge, 合併">
       <p id="empty" hidden data-zh="沒有符合的工具，請試試其他關鍵字。">No matching tools. Try a different search.</p>
@@ -80,6 +97,7 @@
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.zh-TW.md">繁體中文</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/UPSTREAMS.md" data-zh="上游紀錄">Upstreams</a>
     </footer>
+    </div>
   </main>
 </body>
 </html>
