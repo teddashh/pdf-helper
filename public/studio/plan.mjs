@@ -95,3 +95,12 @@ export class PagePlan {
     this.#commit(pages, selected);
   }
 }
+
+// Each pair is one printable side. Padding follows the last reading page.
+export function bookletPairs(count, right) {
+  const padded = Math.ceil(count/4) * 4;
+  return Array.from({length:padded/2}, (_,side) => {
+    const pair = [padded-1-side,side].map(i => i < count ? i : null);
+    return (side % 2 === 1) !== right ? pair.reverse() : pair;
+  });
+}

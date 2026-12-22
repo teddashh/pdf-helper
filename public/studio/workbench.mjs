@@ -1,5 +1,5 @@
 import {findPages, inspectPage} from "./review.mjs";
-import { PagePlan, maxPages, parseRange } from "./plan.mjs";
+import { bookletPairs, PagePlan, maxPages, parseRange } from "./plan.mjs";
 import { openSource, drawPage, assemble, maxBytes } from "./engine.mjs";
 
 const root = document.getElementById("studio");
@@ -104,7 +104,29 @@ async function mount() {
   let position;
   const tiles = thumbnails(grid, i => plan.pages[i], () => sources);
 
+  function spreads() {
+    const layout = get("layout").value;
+    const indices = get("scope").value === "selection" ? plan.selection : plan.pages.map((_,i)=>i);
+    get("spreads").hidden = layout === "pages" || !indices.length;
+    if (get("spreads").hidden) return;
+    const pairs = bookletPairs(indices.length, layout.endsWith("-right"));
+    const sheets = pairs.length/2;
+    const blanks = sheets*4 - indices.length;
+    get("sheets").textContent = ui(`${sheets} sheet(s) · ${blanks} blank(s)`,`共 ${sheets} 張紙 · 補 ${blanks} 頁空白`);
+    get("pairs").replaceChildren(...pairs.map((pair,i) => {
+      const side = document.createElement("span");
+      side.append(String(1+Math.floor(i/2)),i%2 ? ui(" Back"," 背") : ui(" Front"," 正"));
+      for (const index of pair) {
+        const slot = document.createElement("b");
+        slot.textContent = index == null ? ui("Blank","空白") : String(indices[index]+1);
+        side.append(slot);
+      }
+      return side;
+    }));
+  }
+
   function controls() {
+    spreads();
     const n = plan.pages.length;
     const s = plan.selection;
     const count = s.length;
@@ -121,7 +143,7 @@ async function mount() {
     get("undo").disabled = busy || !plan.canUndo;
     get("redo").disabled = busy || !plan.canRedo;
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
-    for (const id of ["reset","all","select","scope","search","audit","find"]) get(id).disabled = busy || !n;
+    for (const id of ["reset","all","select","scope","layout","search","audit","find"]) get(id).disabled = busy || !n;
     get("send").disabled = get("export").disabled;
     get("add").disabled = busy;
     range.disabled = busy || !n;
@@ -240,6 +262,7 @@ async function mount() {
     labels.forEach(el => el.textContent = el.getAttribute(ui("data-en","data-zh")));
     range.setAttribute("aria-label",ui("Page range","頁碼範圍"));
     get("scope").setAttribute("aria-label",ui("Pages to export","輸出範圍"));
+    get("layout").setAttribute("aria-label",ui("Print layout and binding","列印方式與裝訂邊"));
     find.placeholder = ui("Search page text","搜尋頁面文字");
     find.setAttribute("aria-label",find.placeholder);
     grid.setAttribute("aria-label",ui("Drop PDF files here","把 PDF 拖到這裡"));
@@ -273,6 +296,7 @@ async function mount() {
   };
   range.onkeydown = e => { if (e.key === "Enter") get("select").click(); };
   get("scope").onchange = controls;
+  get("layout").onchange = spreads;
   let dropAt = -1;
   function unmark() {
     grid.querySelectorAll(".before,.after").forEach(el => el.classList.remove("before","after"));
@@ -317,6 +341,7 @@ async function mount() {
     sample = dirty = false;
     range.value = "";
     get("scope").value = "all";
+    get("layout").value = "pages";
   }
 
   async function load(incoming, url = null, filename = "", demo = false) {
@@ -429,7 +454,7 @@ async function mount() {
 
   async function compose() {
     const pages = get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
-    return new Blob([await assemble(sources,pages)], {type:"application/pdf"});
+    return new Blob([await assemble(sources,pages,get("layout").value)], {type:"application/pdf"});
   }
   if (root.hasAttribute("data-local")) {
     const catalogue = window.pdfCatalogue;
@@ -449,7 +474,7 @@ async function mount() {
     try {
       const url = URL.createObjectURL(await compose());
       const link = document.createElement("a");
-      link.download = "studio.pdf";
+      link.download = get("layout").value === "pages" ? "studio.pdf" : "booklet.pdf";
       link.href = url;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);

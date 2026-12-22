@@ -1,4 +1,4 @@
-import { maxPages } from "./plan.mjs";
+import { bookletPairs, maxPages } from "./plan.mjs";
 
 const asset = path => new URL("vendor/" + path, import.meta.url).href;
 export const maxBytes = 60 * 1024 * 1024;
@@ -53,7 +53,7 @@ export async function drawPage(sources, item, canvas, edge, signal) {
 
 // Copy all pages of each source together to share embedded fonts and images.
 // Install the copies in output order, including repeated source page indices.
-export async function assemble(sources, pages) {
+export async function assemble(sources, pages, layout = "pages") {
   const {PDFDocument, degrees} = await import(asset("pdf-lib.min.mjs"));
   const output = await PDFDocument.create();
   const copies = new Array(pages.length);
@@ -71,6 +71,32 @@ export async function assemble(sources, pages) {
       copies[at] = copy;
     });
   }
-  for (const page of copies) output.addPage(page);
+  if (layout === "pages") {
+    for (const page of copies) output.addPage(page);
+  } else {
+    const [width,height] = layout.startsWith("letter-") ? [792,612] : [841.89,595.28];
+    for (const pair of bookletPairs(copies.length,layout.endsWith("-right"))) {
+      const sheet = output.addPage([width,height]);
+      for (const [slot,index] of pair.entries()) {
+        if (index == null || !copies[index].node.Contents()) continue;
+        const page = copies[index];
+        const crop = page.getCropBox();
+        const art = await output.embedPage(page,{
+          left:crop.x, bottom:crop.y, right:crop.x + crop.width, top:crop.y + crop.height
+        });
+        // Form XObjects use the unrotated crop box. Translate its rotated
+        // lower-left corner back into the centred half-sheet before drawing.
+        const angle = (page.getRotation().angle % 360 + 360) % 360;
+        const [w,h] = angle % 180 ? [art.height,art.width] : [art.width,art.height];
+        const scale = Math.min(width/2/w,height/h);
+        if (!Number.isFinite(scale) || scale <= 0) throw new Error("page");
+        sheet.drawPage(art,{
+          x: slot*width/2 + (width/2-w*scale)/2 + (angle >= 180 ? w*scale : 0),
+          y: (height-h*scale)/2 + (angle === 90 || angle === 180 ? h*scale : 0),
+          xScale:scale, yScale:scale, rotate:degrees(-angle)
+        });
+      }
+    }
+  }
   return output.save();
 }

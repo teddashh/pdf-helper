@@ -100,3 +100,9 @@
 @media (max-width:650px) {
   #studio #ps-find { width:calc(100% - 128px); flex-grow:1 }
 }
+#ps-spreads { padding:14px 16px; border-bottom:1px solid var(--tm-line); background:var(--tm-bg); color:var(--tm-muted) }
+#ps-sheets { display:block; color:var(--tm-fg) }
+#ps-pairs { display:flex; flex-wrap:wrap; gap:12px; max-height:148px; overflow:auto; padding:10px 0 0 }
+#ps-pairs span { display:flex; align-items:center; font-size:13px }
+#ps-pairs b { display:grid; place-content:center; width:44px; height:52px; border:1px solid var(--guide); color:var(--tm-purple-deep); background:var(--tm-card) }
+#ps-pairs b:first-child { margin-left:6px; border-right:0 }

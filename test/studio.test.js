@@ -96,3 +96,36 @@ test("find text across run boundaries with fullwidth input and zero matches", as
   assert.deepEqual(await findPages(docs, s=>s, signal, "ＣＯａｓｔ guide"),[{index:0}]);
   assert.deepEqual(await findPages(docs, s=>s, signal, "ocean"),[]);
 });
+
+test("booklet pairs pad at the end and swap sides for right binding", async () => {
+  const {bookletPairs} = await plan();
+  assert.deepEqual(bookletPairs(5,false),[[null,0],[1,null],[null,2],[3,4]]);
+  assert.deepEqual(bookletPairs(4,true),[[0,3],[2,1]]);
+  for (let n = 1; n <= 500; n++) {
+    const pairs = bookletPairs(n,n%2 === 0);
+    assert.equal(pairs.length,2*Math.ceil(n/4));
+    assert.deepEqual(pairs.flat().filter(x=>x !== null).sort((a,b)=>a-b), Array.from({length:n}, (_,i)=>i));
+  }
+});
+
+test("booklet emits vector sheets, respects blank pages and paper size", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const doc = await PDFDocument.create();
+  for (let i=0; i<5; i++) {
+    const p = doc.addPage([320,400]);
+    p.setCropBox(12,16,280,360);
+    if (i !== 3) p.drawText("Leaf " + (i+1), {x:28,y:50});
+  }
+  const file = new File([await doc.save()],"test.pdf");
+  const pages = doc.getPages().map((_,index)=>({source:0,index,angle:(index%4)*90}));
+  for (const [key,width] of [["letter-right",792],["a4-left",842]]) {
+    const sheets = await PDFDocument.load(await assemble([{file}],pages,key));
+    assert.equal(sheets.getPageCount(),4);
+    for (const p of sheets.getPages()) {
+      assert.equal(Math.round(p.getWidth()),width);
+      assert(p.getWidth()>p.getHeight());
+      assert(p.node.Contents());
+    }
+  }
+});

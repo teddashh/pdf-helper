@@ -70,6 +70,15 @@ async function checkStudio() {
     assert.equal(await tiles.count(),6);
     await click("undo");
     assert.equal(await tiles.count(),12);
+    await page.selectOption("#ps-layout","letter-right");
+    assert.equal(await page.locator("#ps-pairs span").count(),6);
+    assert.deepEqual(await page.locator("#ps-pairs span:first-child b").allTextContents(),["1","12"]);
+    const imposition = page.waitForEvent("download");
+    await click("export");
+    const booklet = await PDFDocument.load(fs.readFileSync(await (await imposition).path()));
+    assert.equal(booklet.getPageCount(),6);
+    assert.equal(booklet.getPage(0).getWidth(),792);
+    await page.selectOption("#ps-layout","pages");
     if (!process.env.STUDIO_URL) {
       let sent = 0;
       page.on("request", r => { if (r.method() === "POST" && r.url().includes("/uploads?")) sent++; });
