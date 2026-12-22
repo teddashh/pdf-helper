@@ -40,3 +40,28 @@ test("inherited provider credentials require an explicit translation opt-in", ()
   configureTranslation(enabled);
   assert.equal(enabled.OPENAI_API_KEY, "test");
 });
+
+test("workers can read staged files when the data root is relative", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-relative-"));
+  const server = start(0, path.relative(process.cwd(), dir));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await once(server, "listening");
+  const api = "http://127.0.0.1:" + server.address().port + "/api/apps/doctools";
+  const res = await fetch(api + "/uploads?name=words.txt", { method: "POST", body: "two words" });
+  const cookie = res.headers.get("set-cookie").split(";")[0];
+  const upload = await res.json();
+  let job = await (await fetch(api + "/jobs", {
+    method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ tool: "pdf-wordcount", uploadIds: [upload.id] }),
+  })).json();
+  const end = Date.now() + 20000;
+  while (["queued", "running"].includes(job.status) && Date.now() < end) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    job = await (await fetch(api + "/jobs/" + job.id, { headers: { cookie } })).json();
+  }
+  assert.equal(job.status, "done", job.error);
+  assert.ok(job.result.report.sections.length);
+});

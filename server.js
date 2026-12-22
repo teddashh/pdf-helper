@@ -28,7 +28,7 @@ function start(port = 3000, directory = process.env.PDF_DATA_DIR || path.join(os
     next();
   });
   const { router, queue, uploads } = createDoctoolsRouter({
-    directory,
+    directory: path.resolve(directory),
     gate: (_req, _res, next) => next(),
     userOf: req => req.res.locals.owner,
   });
@@ -38,7 +38,7 @@ function start(port = 3000, directory = process.env.PDF_DATA_DIR || path.join(os
   for (const page of ["pdf", "doctools", "convert"]) {
     app.get("/apps/" + page, (_req, res) => res.sendFile(path.join(web, "app-" + page + ".html")));
   }
-  app.use(express.static(web));
+  app.get(/^\/[a-z-]+\.(?:css|js|html)$/, express.static(web));
   app.use((error, _req, res, next) => {
     if (res.headersSent) return next(error);
     const status = error.status === 413 ? 413 : error.status === 400 ? 400 : 500;
