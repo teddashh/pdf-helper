@@ -10,7 +10,14 @@ import io
 import os
 import re
 
-from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages, unique_out_path
+from _pdfutil import (
+    describe,
+    force_suffix,
+    open_pdf,
+    out_path,
+    parse_pages,
+    unique_out_path,
+)
 from _worker import WorkerError, progress, run
 
 SAVE = {"garbage": 4, "deflate": True}
@@ -198,6 +205,7 @@ def op_images(payload, out_dir):
                     try:
                         image = doc.extract_image(xref)
                     except Exception:  # noqa: BLE001 - a broken image is not fatal
+                        skipped += 1
                         continue
                     if not image or not image.get("image"):
                         continue

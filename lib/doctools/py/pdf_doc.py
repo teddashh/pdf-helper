@@ -8,7 +8,14 @@ import os
 import re
 
 from _pdfutil import (
-    body_size, describe, force_suffix, heading_level, lines_of, open_pdf, out_path, parse_pages,
+    body_size,
+    describe,
+    force_suffix,
+    heading_level,
+    lines_of,
+    open_pdf,
+    out_path,
+    parse_pages,
 )
 from _worker import WorkerError, progress, run
 
@@ -31,7 +38,7 @@ def _note(title_en, title_zh, en, zh):
 
 
 def _stem(name):
-    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.I) or "document"
+    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.IGNORECASE) or "document"
 
 
 def _int(options, key, default, low, high):

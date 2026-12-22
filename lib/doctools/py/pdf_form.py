@@ -13,8 +13,7 @@ quietly does nothing would only be noticed by whoever receives the blank.
 import os
 import re
 
-import fitz
-
+import pymupdf as fitz
 from _pdfutil import describe, force_suffix, open_pdf, out_path
 from _worker import WorkerError, progress, run
 

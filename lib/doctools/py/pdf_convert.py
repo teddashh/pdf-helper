@@ -6,9 +6,8 @@ Everything here is done by PyMuPDF alone. The Office-backed directions
 
 import os
 
-import fitz
-
 import _docmodel
+import pymupdf as fitz
 from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages
 from _worker import WorkerError, progress, run
 
@@ -109,7 +108,7 @@ def _open_image(item):
         raise WorkerError("the file is missing", "missing_input")
     try:
         image = fitz.open(path)
-    except Exception as exc:  # noqa: BLE001 - the library raises many types
+    except Exception as exc:
         raise WorkerError(f"'{name}' is not a readable image", "bad_image") from exc
     if image.is_pdf:
         image.close()

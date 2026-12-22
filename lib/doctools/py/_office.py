@@ -19,7 +19,7 @@ import tempfile
 
 from _worker import WorkerError
 
-__all__ = ["MODULES", "installed", "module_for", "require", "convert", "SUFFIX"]
+__all__ = ["MODULES", "SUFFIX", "convert", "installed", "module_for", "require"]
 
 # Which module has to be present to open each format.
 MODULES = {

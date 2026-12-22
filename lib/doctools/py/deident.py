@@ -14,11 +14,16 @@ the classic way a redacted document leaks anyway.
 import os
 import re
 
-import fitz
-
+import pymupdf as fitz
 from _pdfutil import (
-    describe, font_for, force_suffix, open_pdf, out_path, parse_pages, unique_out_path,
+    describe,
+    font_for,
+    force_suffix,
+    open_pdf,
+    out_path,
+    parse_pages,
     to_page_rect,
+    unique_out_path,
 )
 from _worker import WorkerError, progress, run
 

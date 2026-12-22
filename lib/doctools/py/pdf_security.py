@@ -16,8 +16,15 @@ import os
 import re
 import secrets
 
-import fitz
-from _pdfutil import describe, force_suffix, hidden_text_spans, open_pdf, out_path, unique_out_path
+import pymupdf as fitz
+from _pdfutil import (
+    describe,
+    force_suffix,
+    hidden_text_spans,
+    open_pdf,
+    out_path,
+    unique_out_path,
+)
 from _worker import WorkerError, progress, run
 
 SAVE = {"garbage": 4, "deflate": True}
@@ -54,7 +61,7 @@ def _one(payload):
 
 
 def _stem(name):
-    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.I) or "document"
+    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.IGNORECASE) or "document"
 
 
 def _t(en, zh):
@@ -483,8 +490,8 @@ def _launch_actions(doc, annotation_xref):
                     temporary = doc.get_new_xref()
                     doc.update_object(temporary, member)
                     walk(temporary)
-                except Exception:  # noqa: BLE001 - a broken member is just unreportable
-                    continue
+                except Exception:  # noqa: BLE001 - broken members need manual review
+                    raise WorkerError("could not inspect a link action", "bad_pdf") from None
 
     action_kind, action_value = _xref_key(doc, annotation_xref, "A")
     if action_kind == "xref":
@@ -506,6 +513,7 @@ def op_hidden_scan(payload, out_dir):
             try:
                 keys = doc.xref_get_keys(xref)
             except Exception:  # noqa: BLE001
+                scripts.append([f"object {xref}", _t("Could not inspect", "無法檢查")])
                 continue
             if "JS" in keys or "JavaScript" in keys:
                 scripts.append([f"object {xref}", _t("embedded JavaScript", "內嵌 JavaScript")])

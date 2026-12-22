@@ -11,7 +11,7 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-import fitz
+import pymupdf as fitz
 from _pdfutil import (
     describe,
     font_for,
@@ -62,7 +62,7 @@ def _items(payload):
 
 
 def _stem(name):
-    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.I) or "document"
+    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.IGNORECASE) or "document"
 
 
 def _t(en, zh):

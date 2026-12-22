@@ -19,9 +19,7 @@ import os
 import re
 from collections import Counter
 
-import fitz
-from PIL import Image
-
+import pymupdf as fitz
 from _pdfutil import (
     describe,
     font_for,
@@ -33,6 +31,7 @@ from _pdfutil import (
     to_visual_rect,
 )
 from _worker import WorkerError, progress, run
+from PIL import Image
 
 SAVE = {"garbage": 4, "deflate": True}
 
@@ -68,7 +67,7 @@ def _pairs(title_en, title_zh, rows):
 
 
 def _stem(name):
-    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.I) or "document"
+    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.IGNORECASE) or "document"
 
 
 def _colour(value, default=None):
@@ -245,7 +244,7 @@ def _picture(item, images):
     try:
         picture = Image.open(path)
         picture.load()
-    except Exception as exc:  # noqa: BLE001 - Pillow raises many types
+    except Exception as exc:
         raise WorkerError(f"'{name}' could not be read as an image", "bad_image") from exc
     buffer = io.BytesIO()
     picture.convert("RGBA").save(buffer, format="PNG")

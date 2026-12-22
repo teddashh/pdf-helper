@@ -16,8 +16,7 @@ import os
 import zipfile
 from xml.etree import ElementTree
 
-import fitz
-
+import pymupdf as fitz
 from _office import convert, installed
 from _pdfutil import hidden_text_spans, open_pdf
 from _worker import WorkerError, progress, run
@@ -294,8 +293,7 @@ def _properties(archive, kind):
     if kind.startswith("od"):
         meta = _part(archive, "meta.xml")
         for tag in ("creator", "initial-creator"):
-            for value in _values(meta, tag):
-                named.append(value)
+            named.extend(_values(meta, tag))
     else:
         core = _part(archive, "docProps/core.xml")
         for tag in ("creator", "lastModifiedBy", "subject", "keywords"):
@@ -379,7 +377,7 @@ def _check_image(sheet, item):
         with Image.open(item.get("path")) as picture:
             width, height = picture.size
             exif = picture.getexif()
-    except Exception as exc:  # noqa: BLE001 - Pillow raises many types
+    except Exception as exc:
         raise WorkerError(f"'{sheet.name}' is not a readable image ({exc})", "bad_image") from exc
 
     sheet.cells["size"] = _t(f"{width}×{height}px", f"{width}×{height}px")

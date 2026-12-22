@@ -10,14 +10,13 @@ a piece of text with the marks that apply to it.
 import html
 import re
 
-import fitz
+import pymupdf as fitz
+from _pdfutil import body_size, heading_level, lines_of
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml.shared import OxmlElement
 from docx.shared import Pt, RGBColor
-
-from _pdfutil import CJK_RE, body_size, heading_level, lines_of
 
 # The font Word should reach for when a run turns out to be Chinese. Word does
 # fall back on its own, but it picks by system rather than by locale, so a
@@ -256,7 +255,14 @@ def from_pdf(doc, indices, want_tables=True, on_page=None):
         tables = []
         if want_tables:
             try:
-                tables = list(page.find_tables().tables)
+                # Prefer actual rulings. Layout boxes can turn a border into
+                # two parallel lines and produce a spurious empty column.
+                if int(fitz.VersionBind.split(".")[0]) >= 2:
+                    tables = list(page.find_tables(use_layout=False).tables)
+                    if not tables:
+                        tables = list(page.find_tables().tables)
+                else:
+                    tables = list(page.find_tables().tables)
             except Exception:  # noqa: BLE001 - detection is best-effort
                 tables = []
         boxes = [fitz.Rect(found.bbox) for found in tables]
@@ -360,7 +366,7 @@ def to_markdown(blocks):
             if not width:
                 continue
 
-            def cells(row):
+            def cells(row, width=width):
                 # A pipe inside a cell would end the cell, so it is spelled out.
                 filled = [_md_runs(cell).replace("|", "\\|") or " " for cell in row]
                 return "| " + " | ".join(filled + [" "] * (width - len(filled))) + " |"
@@ -439,7 +445,7 @@ def to_html(blocks):
             if not width:
                 continue
 
-            def row(cells, tag):
+            def row(cells, tag, width=width):
                 filled = list(cells) + [[]] * (width - len(cells))
                 return "<tr>" + "".join(
                     f"<{tag}>{_html_runs(cell)}</{tag}>" for cell in filled

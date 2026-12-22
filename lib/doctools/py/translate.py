@@ -21,7 +21,8 @@ from _docmodel import heading, para, plain, reflow, run, table, to_docx
 from _llm import as_json, chat, resolve
 from _pdfutil import CJK_RE, describe, force_suffix, out_path
 from _readers import read
-from _worker import WorkerError, progress, run as serve
+from _worker import WorkerError, progress
+from _worker import run as serve
 
 ROLE = "translate"
 
@@ -77,7 +78,7 @@ MEANINGFUL_RE = re.compile(r"[0-9A-Za-z㐀-鿿぀-ヿ가-힯]")
 ABBREVIATIONS = {
     "mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "inc", "ltd", "co",
     "corp", "dept", "fig", "no", "vol", "jr", "sr", "approx", "e.g", "i.e",
-    "u.s", "u.k", "min", "max", "est", "ref", "att", "dept", "univ",
+    "u.s", "u.k", "min", "max", "est", "ref", "att", "univ",
 }
 
 

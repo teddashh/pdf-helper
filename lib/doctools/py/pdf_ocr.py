@@ -23,10 +23,8 @@ page the wrong way up would otherwise come back silently missing that page.
 import os
 import re
 
-import fitz
+import pymupdf as fitz
 import pytesseract
-from PIL import Image
-
 from _pdfutil import (
     describe,
     font_for,
@@ -36,6 +34,7 @@ from _pdfutil import (
     unique_out_path,
 )
 from _worker import WorkerError, progress, run
+from PIL import Image
 
 SAVE = {"garbage": 4, "deflate": True}
 
@@ -112,7 +111,7 @@ def _languages(options):
 def _installed():
     try:
         return set(pytesseract.get_languages(config=""))
-    except Exception as exc:  # noqa: BLE001 - pytesseract raises several types
+    except Exception as exc:
         raise WorkerError(
             "text recognition is not installed on this server -- ask an "
             "administrator for 'tesseract-ocr'",
@@ -291,13 +290,13 @@ def _as_pdf(item):
     try:
         with Image.open(path) as picture:
             picture.load()
-    except Exception as exc:  # noqa: BLE001 - Pillow raises several types
+    except Exception as exc:
         raise WorkerError(
             f"'{name}' is neither a PDF nor a picture this can read", "bad_input"
         ) from exc
     try:
         return fitz.open("pdf", fitz.open(path).convert_to_pdf())
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise WorkerError(f"'{name}' could not be turned into a page", "bad_input") from exc
 
 

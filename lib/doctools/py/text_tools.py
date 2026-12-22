@@ -53,7 +53,7 @@ def _text_of(item):
     with open(path, "rb") as handle:
         head = handle.read(5)
     if head == b"%PDF-":
-        import fitz
+        import pymupdf as fitz
 
         doc = fitz.open(path)
         try:

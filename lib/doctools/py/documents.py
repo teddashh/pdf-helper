@@ -12,10 +12,16 @@ than one that is honest about what it does.
 
 import os
 
-import fitz
-
 import _docmodel
-from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages, unique_out_path
+import pymupdf as fitz
+from _pdfutil import (
+    describe,
+    force_suffix,
+    open_pdf,
+    out_path,
+    parse_pages,
+    unique_out_path,
+)
 from _worker import WorkerError, progress, run
 
 PAPER = {"a4": "a4", "letter": "letter", "legal": "legal", "a3": "a3"}

@@ -18,7 +18,7 @@ import urllib.request
 
 from _worker import WorkerError
 
-__all__ = ["chat", "as_json", "resolve"]
+__all__ = ["as_json", "chat", "resolve"]
 
 CONFIG_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "ai", "agents.config.json"

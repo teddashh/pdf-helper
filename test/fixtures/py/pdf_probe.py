@@ -5,13 +5,13 @@ import os
 import re
 import sys
 
-import fitz
+import pymupdf as fitz
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib", "doctools", "py")
 )
 
-from _worker import run  # noqa: E402
+from _worker import run
 
 # 中文編碼參數, as the 財政部 spec numbers them.
 ITEM_ENCODINGS = {"0": "big5", "1": "utf-8", "2": "utf-8", "3": "utf-8"}
@@ -401,11 +401,11 @@ def handle(payload):
             parts["word/document.xml"] = body.encode()
         if payload.get("comments"):
             parts["word/comments.xml"] = (
-                '<?xml version="1.0"?><w:comments xmlns:w="http://schemas.'
-                'openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="1">'
-                "<w:p><w:r><w:t>fix this before sending</w:t></w:r></w:p>"
-                "</w:comment></w:comments>"
-            ).encode()
+                b'<?xml version="1.0"?><w:comments xmlns:w="http://schemas.'
+                b'openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="1">'
+                b"<w:p><w:r><w:t>fix this before sending</w:t></w:r></w:p>"
+                b"</w:comment></w:comments>"
+            )
         with zipfile.ZipFile(payload["path"], "w", zipfile.ZIP_DEFLATED) as archive:
             for name, blob in parts.items():
                 archive.writestr(name, blob)
@@ -481,9 +481,8 @@ def handle(payload):
         # A 證明聯 as scanned: the two QR codes on a sheet, one row per receipt
         # so several can share a page the way a photocopied claim sheet does.
         import cv2
-        import numpy as np
-
         import einvoice as reader
+        import numpy as np
 
         receipts = payload.get("receipts") or [
             {

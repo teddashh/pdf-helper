@@ -11,8 +11,14 @@ import math
 import os
 import re
 
-import fitz
-from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages, unique_out_path
+import pymupdf as fitz
+from _pdfutil import (
+    describe,
+    force_suffix,
+    open_pdf,
+    parse_pages,
+    unique_out_path,
+)
 from _worker import WorkerError, progress, run
 
 SAVE = {"garbage": 4, "deflate": True}
@@ -30,7 +36,7 @@ def _inputs(payload, *, exactly_one=False):
 
 
 def _stem(name):
-    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.I) or "document"
+    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.IGNORECASE) or "document"
 
 
 def _t(en, zh):

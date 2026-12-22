@@ -11,10 +11,10 @@ page is drawn clipped, so it stays vector and its text stays selectable.
 
 import os
 
-import fitz
-from PIL import Image
+import pymupdf as fitz
 from _pdfutil import describe, force_suffix, out_path, parse_pages, show_visual_page
 from _worker import WorkerError, progress, run
+from PIL import Image
 
 SAVE = {"garbage": 4, "deflate": True}
 MM = 72.0 / 25.4
@@ -72,12 +72,11 @@ def _load(item):
         raise WorkerError(f"'{name}' is missing", "missing_input")
     try:
         doc = fitz.open(path)
-    except Exception as exc:  # noqa: BLE001 - the library raises many types
+    except Exception as exc:
         raise WorkerError(f"'{name}' could not be read", "bad_input") from exc
-    if doc.needs_pass:
-        if not item.get("password") or not doc.authenticate(item["password"]):
-            doc.close()
-            raise WorkerError(f"'{name}' is password protected", "encrypted")
+    if doc.needs_pass and (not item.get("password") or not doc.authenticate(item["password"])):
+        doc.close()
+        raise WorkerError(f"'{name}' is password protected", "encrypted")
     if doc.is_pdf:
         if doc.page_count == 0:
             doc.close()

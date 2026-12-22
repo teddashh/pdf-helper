@@ -9,7 +9,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib", "doctools", "py")
 )
 
-from _worker import WorkerError, progress, run  # noqa: E402
+from _worker import WorkerError, progress, run
 
 
 def handle(payload):

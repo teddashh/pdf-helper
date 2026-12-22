@@ -4,14 +4,26 @@ import os
 import re
 from collections import Counter
 
-import fitz
-
+import pymupdf as fitz
 from _worker import WorkerError
 
 __all__ = [
-    "open_pdf", "parse_pages", "out_path", "unique_out_path", "force_suffix", "describe", "font_for",
-    "to_page_point", "to_page_rect", "to_visual_rect", "show_visual_page",
-    "BOLD", "body_size", "heading_level", "lines_of", "hidden_text_spans",
+    "BOLD",
+    "body_size",
+    "describe",
+    "font_for",
+    "force_suffix",
+    "heading_level",
+    "hidden_text_spans",
+    "lines_of",
+    "open_pdf",
+    "out_path",
+    "parse_pages",
+    "show_visual_page",
+    "to_page_point",
+    "to_page_rect",
+    "to_visual_rect",
+    "unique_out_path",
 ]
 
 _RANGE_RE = re.compile(r"^\s*(\d+)?\s*(?:(-)\s*(\d+)?)?\s*$")
@@ -38,12 +50,11 @@ def open_pdf(path, password=None):
         raise WorkerError("the file is missing", "missing_input")
     try:
         doc = fitz.open(path)
-    except Exception as exc:  # noqa: BLE001 - the library raises many types
+    except Exception as exc:
         raise WorkerError(f"this file is not a readable PDF ({exc})", "bad_pdf") from exc
-    if doc.needs_pass:
-        if not password or not doc.authenticate(password):
-            doc.close()
-            raise WorkerError("this PDF is password protected", "encrypted")
+    if doc.needs_pass and (not password or not doc.authenticate(password)):
+        doc.close()
+        raise WorkerError("this PDF is password protected", "encrypted")
     if doc.page_count == 0:
         doc.close()
         raise WorkerError("this PDF has no pages", "empty_pdf")

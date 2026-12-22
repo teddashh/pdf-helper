@@ -25,7 +25,7 @@ import json
 import sys
 import traceback
 
-__all__ = ["run", "progress", "WorkerError", "read_payload"]
+__all__ = ["WorkerError", "progress", "read_payload", "run"]
 
 
 class WorkerError(Exception):
@@ -83,7 +83,7 @@ def run(handler):
     except MemoryError:
         _emit({"type": "error", "error": "the file is too large to process", "code": "out_of_memory"})
         sys.exit(1)
-    except Exception:
+    except Exception:  # noqa: BLE001 - protocol boundary hides tracebacks from clients
         traceback.print_exc(file=sys.stderr)
         _emit({"type": "error", "error": "the tool failed unexpectedly", "code": "internal"})
         sys.exit(1)

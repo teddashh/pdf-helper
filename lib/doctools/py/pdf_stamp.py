@@ -12,10 +12,17 @@ import io
 import os
 import re
 
-import fitz
-from PIL import Image, ImageChops
-from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages, to_page_rect
+import pymupdf as fitz
+from _pdfutil import (
+    describe,
+    force_suffix,
+    open_pdf,
+    out_path,
+    parse_pages,
+    to_page_rect,
+)
 from _worker import WorkerError, progress, run
+from PIL import Image, ImageChops
 
 SAVE = {"garbage": 4, "deflate": True}
 MM = 72.0 / 25.4
@@ -40,7 +47,7 @@ def _pairs(title_en, title_zh, rows):
 
 
 def _stem(name):
-    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.I) or "document"
+    return re.sub(r"\.pdf$", "", os.path.basename(str(name or "document")), flags=re.IGNORECASE) or "document"
 
 
 def _int(options, key, default, low, high):
@@ -81,7 +88,7 @@ def _prepare(item, options):
     try:
         image = Image.open(path)
         image.load()
-    except Exception as exc:  # noqa: BLE001 - Pillow raises many types
+    except Exception as exc:
         name = os.path.basename(str(item.get("name") or "the stamp"))
         raise WorkerError(f"'{name}' could not be read as an image", "bad_image") from exc
 
@@ -301,8 +308,8 @@ def _seal_group(doc, indices, image, edge, size, height, offset):
     pixels = image.width if horizontal_cut else image.height
 
     for position, index in enumerate(indices):
-        low = int(round(pixels * position / count))
-        high = int(round(pixels * (position + 1) / count))
+        low = round(pixels * position / count)
+        high = round(pixels * (position + 1) / count)
         if high <= low:
             high = low + 1
         crop = (low, 0, high, image.height) if horizontal_cut else (0, low, image.width, high)

@@ -16,7 +16,7 @@ import subprocess
 
 import _office
 import _readers
-from _worker import run
+from _worker import WorkerError, run
 
 # Reading a scan needs both the program and a language pack; the program alone
 # recognises nothing.
@@ -56,7 +56,7 @@ def _ocr_state():
         return {"ok": False, "installed": False, "languages": [], "packages": ["tesseract-ocr"]}
     try:
         listed = subprocess.run(
-            [program, "--list-langs"], capture_output=True, text=True, timeout=20
+            [program, "--list-langs"], check=True, capture_output=True, text=True, timeout=20
         )
         # The first line is a header ("List of available languages (4):"), the
         # rest are the codes.
@@ -79,7 +79,7 @@ def _llm_state():
         import _llm
 
         settings = _llm._settings()
-    except Exception:
+    except (ImportError, WorkerError):
         return {"ok": False, "keys": [], "missing": []}
 
     providers = settings.get("providers") or {}
@@ -87,8 +87,8 @@ def _llm_state():
     for role in LLM_ROLES:
         try:
             name, _ = _llm.resolve(role)
-        except Exception:
-            continue
+        except WorkerError:
+            return {"ok": False, "keys": [], "missing": []}
         variable = (providers.get(name) or {}).get("api_key_env") or ""
         (keys if variable and os.environ.get(variable) else missing).add(variable or name)
     return {"ok": bool(keys) and not missing, "keys": sorted(keys), "missing": sorted(missing)}

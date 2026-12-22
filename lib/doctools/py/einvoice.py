@@ -21,13 +21,12 @@ import math
 import os
 
 import cv2
-import fitz
 import numpy as np
-from PIL import Image
-
+import pymupdf as fitz
 from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages
 from _taiwan import roc_date, valid_vat
 from _worker import WorkerError, progress, run
+from PIL import Image
 
 # The left QR's fixed header, in the order and widths the 財政部 spec gives.
 HEADER = [
@@ -321,7 +320,7 @@ def _from_image(item):
     try:
         with Image.open(item.get("path")) as picture:
             image = np.array(picture.convert("L"))
-    except Exception as exc:  # noqa: BLE001 - Pillow raises many types
+    except Exception as exc:
         raise WorkerError(
             f"'{os.path.basename(str(item.get('name')))}' is not a readable image ({exc})",
             "bad_image",

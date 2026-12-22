@@ -14,12 +14,10 @@ import os
 import shutil
 import tempfile
 
-import fitz
-from pptx import Presentation
-from pptx.util import Emu
-
 from _pdfutil import describe, force_suffix, open_pdf, out_path, parse_pages
 from _worker import WorkerError, progress, run
+from pptx import Presentation
+from pptx.util import Emu
 
 EMU_PER_POINT = 12700
 

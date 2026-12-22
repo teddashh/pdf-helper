@@ -10,8 +10,7 @@ import os
 import shutil
 import tempfile
 
-import fitz
-
+import pymupdf as fitz
 from _office import convert, require
 from _pdfutil import describe, force_suffix, out_path, unique_out_path
 from _worker import WorkerError, progress, run
