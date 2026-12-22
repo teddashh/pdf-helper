@@ -86,6 +86,7 @@
       return;
     }
     render();
+    window.addEventListener("pdf-language", render);
     return catalogue;
   }
 

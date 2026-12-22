@@ -20,7 +20,6 @@
   }
 
   function wire(catalogue, studio = null) {
-    const lang = window.I18N.getLang();
     const dialog = document.createElement("dialog");
     dialog.className = "card dt-next";
     dialog.setAttribute("aria-labelledby", "next-title");
@@ -37,16 +36,24 @@
     const message = dialog.querySelector("[role=status]");
     const run = dialog.querySelector("button#next-run");
     if (!(run instanceof HTMLButtonElement)) return;
-    for (const category of catalogue.categories) {
-      const group = document.createElement("optgroup");
-      group.label = category[lang] || category.en;
-      for (const tool of catalogue.tools) {
-        if (tool.category !== category.id || !tool.ready || !tool.accepts.includes("pdf") ||
-            tool.limits?.some(limit => limit.level === "blocked")) continue;
-        group.append(new Option(tool[lang] || tool.en, tool.id));
+    function localize() {
+      const lang = window.I18N.getLang();
+      const selected = picker.value;
+      picker.replaceChildren();
+      for (const category of catalogue.categories) {
+        const group = document.createElement("optgroup");
+        group.label = category[lang] || category.en;
+        for (const tool of catalogue.tools) {
+          if (tool.category !== category.id || !tool.ready || !tool.accepts.includes("pdf") ||
+              tool.limits?.some(limit => limit.level === "blocked")) continue;
+          group.append(new Option(tool[lang] || tool.en, tool.id));
+        }
+        if (group.children.length) picker.append(group);
       }
-      if (group.children.length) picker.append(group);
+      if (selected) picker.value = selected;
     }
+    localize();
+    if (studio) window.addEventListener("pdf-language",localize);
     let endpoint;
     let request;
     const show = file => {
@@ -57,7 +64,7 @@
       dialog.showModal();
     };
     if (studio) {
-      studio.button.onclick = () => show(lang === "zh" ?
+      studio.button.onclick = () => show(window.I18N.getLang() === "zh" ?
         "只將輸出 PDF 傳到此工具伺服器。接續處理後，瀏覽器中的編排紀錄會清除。" :
         "Only the output PDF goes to this tool server. Continuing clears the browser layout history.");
     } else document.getElementById("jobs").addEventListener("click", e => {

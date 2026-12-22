@@ -25,7 +25,9 @@ async function checkStudio() {
     await page.waitForSelector(".sheet canvas[data-painted]");
     assert.equal(await tiles.count(), 6);
     const click = key => page.click("#ps-"+key);
+    const untouched = await page.waitForSelector(".sheet:nth-child(2) canvas[data-painted]");
     await click("turn");
+    assert(await untouched.evaluate(el => el.isConnected), "unmodified thumbnail redrawn");
     await click("copy");
     assert.equal(await tiles.count(), 7);
     await click("undo");
@@ -48,6 +50,12 @@ async function checkStudio() {
     assert.equal(doc.getPage(0).getRotation().angle,90);
     await page.setInputFiles("#ps-files",["public/studio/sample.pdf","public/studio/sample.pdf"]);
     await tiles.nth(11).waitFor();
+    assert.equal(await tiles.count(),12);
+    await page.click("#lang");
+    await page.waitForSelector('html[lang^="zh"] #ps-count');
+    assert.equal(await tiles.count(),12);
+    await page.click("#lang");
+    await page.waitForSelector('html[lang="en"] #ps-count');
     assert.equal(await tiles.count(),12);
     await page.fill("#ps-find", "coast");
     await page.press("#ps-find","Enter");

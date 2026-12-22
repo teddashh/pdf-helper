@@ -214,6 +214,12 @@
 
   function setLang(l) {
     localStorage.setItem(STORE_KEY, l === "zh" ? "zh" : "en");
+    if (document.getElementById("studio")) {
+      applyStatic(document);
+      language.textContent = getLang() === "zh" ? "English" : "繁體中文";
+      window.dispatchEvent(new Event("pdf-language"));
+      return;
+    }
     location.reload();
   }
 

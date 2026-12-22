@@ -43,9 +43,10 @@ function thumbnails(grid, pageAt, sources) {
   const active = new Map();
   function pump() {
     while (pending.size && active.size < 2) {
-      const tile = pending.values().next().value;
+      const tile = [...pending].find(t => !active.has(t));
+      if (!tile) break;
       pending.delete(tile);
-      if (!tile.isConnected) continue;
+      if (!tile.isConnected || tile.querySelector("canvas[data-painted]")) continue;
       const controller = new AbortController();
       active.set(tile, controller);
       const canvas = tile.querySelector("canvas");
@@ -69,6 +70,7 @@ function thumbnails(grid, pageAt, sources) {
   }, {root:grid, rootMargin:"120px"});
   return {
     reset() {
+      observer.takeRecords();
       observer.disconnect();
       pending.clear();
       active.forEach(controller => controller.abort());
@@ -134,8 +136,12 @@ async function mount() {
     if (!busy) notice(n ? ui(`${count} of ${n} selected`,`已選 ${count} / ${n} 頁`) : "");
   }
 
+  // The plan replaces an item on rotation and retains its identity on moves.
+  let canvases = new Map();
   function render() {
     tiles.reset();
+    const previous = canvases;
+    canvases = new Map();
     get("proof").hidden = true;
     anchor = plan.selection[0] ?? 0;
     const items = plan.pages.map((page,i) => {
@@ -144,6 +150,9 @@ async function mount() {
       tile.dataset.index = String(i);
       tile.draggable = true;
       tile.innerHTML = `<button class="ps-thumb"><canvas></canvas></button><input type="checkbox" id="mark-${i}"><label for="mark-${i}"></label>`;
+      const saved = previous.get(page);
+      if (saved?.dataset.painted) tile.querySelector("canvas").replaceWith(saved);
+      canvases.set(page,tile.querySelector("canvas"));
       const origin = sources[page.source].file.name + " · " + (page.index + 1);
       const text = ui("Page ","第 ") + (i+1) + ui(""," 頁") + (page.angle ? " ↻"+page.angle+"°" : "");
       tile.title = origin;
