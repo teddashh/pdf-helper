@@ -81,10 +81,23 @@ test("cancellation resolves only after the worker has finished tearing down", as
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const marker = path.join(dir, "closed.txt");
   const ac = new AbortController();
-  setTimeout(() => ac.abort(), 150);
   await assert.rejects(
-    () => runWorker("probe.py", { mode: "slow_term", marker }, { pyDir, signal: ac.signal }),
+    () => runWorker("probe.py", { mode: "slow_term", marker }, { pyDir, signal: ac.signal, onProgress: () => ac.abort(), timeoutMs: 10000 }),
     (e) => e.code === "cancelled"
   );
   assert.strictEqual(fs.readFileSync(marker, "utf8"), "closed");
+});
+
+test("cancellation also stops nested OCR and office processes", { skip: process.platform === "win32" }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-tree-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const marker = path.join(dir, "closed");
+  const ac = new AbortController();
+  await assert.rejects(
+    runWorker("probe.py", { mode: "tree", marker }, {
+      pyDir, signal: ac.signal, onProgress: () => ac.abort(), timeoutMs: 10000,
+    }),
+    { code: "cancelled" }
+  );
+  assert.equal(fs.readFileSync(marker, "utf8"), "stopped");
 });

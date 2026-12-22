@@ -2,6 +2,7 @@
 
 import os
 import signal
+import subprocess
 import sys
 import time
 
@@ -21,6 +22,20 @@ def handle(payload):
     if mode == "noisy":
         print("a stray print that must not break the stream")
         return {"ok": True}
+    if mode == "tree":
+        child = subprocess.Popen([sys.executable, "-c", """
+import signal, sys, time
+def cancel(*args):
+    with open(sys.argv[1], 'w') as marker:
+        marker.write('stopped')
+    sys.exit(0)
+signal.signal(signal.SIGTERM, cancel)
+print('ready', flush=True)
+time.sleep(2)
+""", payload["marker"]], stdout=subprocess.PIPE)
+        if child.stdout.readline():
+            progress(1, "ready")
+        child.wait()
     if mode == "hang":
         time.sleep(30)
     if mode == "slow_term":
@@ -31,6 +46,7 @@ def handle(payload):
             raise SystemExit(0)
 
         signal.signal(signal.SIGTERM, finish_term)
+        progress(1, "ready")
         while True:
             time.sleep(1)
     progress(10, "starting")
