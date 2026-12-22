@@ -65,3 +65,25 @@ test("workers can read staged files when the data root is relative", async t => 
   assert.equal(job.status, "done", job.error);
   assert.ok(job.result.report.sections.length);
 });
+
+test("imported servers isolate provider opt-in and support localized assets", async t => {
+  const oldKey = process.env.OPENAI_API_KEY;
+  const oldEnabled = process.env.PDF_ENABLE_TRANSLATION;
+  process.env.OPENAI_API_KEY = "local-test";
+  delete process.env.PDF_ENABLE_TRANSLATION;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-lang-"));
+  const server = start(0, dir);
+  t.after(async () => {
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    if (oldEnabled !== undefined) process.env.PDF_ENABLE_TRANSLATION = oldEnabled;
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port;
+  assert.equal((await fetch(base + "/i18n.js")).status, 200);
+  const { tools } = await (await fetch(base + "/api/apps/doctools/catalogue")).json();
+  assert.ok(tools.find(t => t.id === "translate-doc").limits?.some(l => l.level === "blocked"));
+  assert.equal(process.env.OPENAI_API_KEY, "local-test");
+});
