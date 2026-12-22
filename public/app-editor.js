@@ -111,12 +111,12 @@
     return body;
   }
 
-  async function openDocument(file) {
+  async function openDocument(file, incoming = null) {
     const epoch = ++documentEpoch;
     imageEpoch += 1;
     try {
-      say(t("dt.uploading", { name: file.name }));
-      const uploaded = await upload(file);
+      say(incoming ? t("dt.nextLoading") : t("dt.uploading", { name: file.name }));
+      const uploaded = await (incoming || upload(file));
       if (epoch !== documentEpoch) return;
       if (uploaded.kind !== "pdf") throw new Error(t("ed.pdfOnly"));
       say(t("ed.opening"));
@@ -138,7 +138,7 @@
       at = 0;
       zoom = 3;
       selected = null;
-      document.getElementById("ed-name").value = file.name.replace(/\.pdf$/i, "") + "_edited.pdf";
+      document.getElementById("ed-name").value = uploaded.name.replace(/\.pdf$/i, "") + "_edited.pdf";
       say("");
       $("ed-open").hidden = true;
       $("ed-work").hidden = false;
@@ -496,7 +496,7 @@
     ).join("");
   }
 
-  function open(entry) {
+  function open(entry, incoming = null) {
     tool = entry;
     buildTools();
     $("editor").hidden = false;
@@ -505,6 +505,7 @@
       $("ed-open").hidden = false;
       $("ed-work").hidden = true;
       say("");
+      if (incoming) openDocument(null, incoming);
     } else {
       // buildTools() replaced every toolbar button, so redraw even though the
       // document itself survived the visit.  This restores the active tool and

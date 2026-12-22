@@ -1,0 +1,18 @@
+.dt-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.dt-result .btn { max-width: 100%; overflow-wrap: anywhere; line-height: 1.4 }
+.dt-result .dt-studio { color: var(--tm-purple-deep); font-size: 13px; padding: 6px 4px }
+.dt-next { width: min(400px, 94vw); color: var(--tm-fg) }
+.dt-next::backdrop { background: rgba(28, 27, 56, .38) }
+.dt-next .dt-filename { margin: 0 0 16px; color: var(--tm-muted); overflow-wrap: anywhere }
+.dt-next .status-msg:empty { display: none }
+.dt-next .toolbar { justify-content: flex-end }
+@media (max-width: 600px) {
+  .dt-result .dt-studio { display: inline-flex; align-items: center; min-height: 44px }
+}

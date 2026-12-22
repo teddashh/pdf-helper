@@ -1,0 +1,88 @@
+"use strict";
+
+// Job history refreshes while other jobs run. Keep one tool chooser outside
+// the list so a progress update cannot dismiss it or reset the selection.
+(function () {
+  const t = key => window.I18N.t(key);
+  const base = "/api/apps/doctools";
+  const resultUrl = (id, name) => base + "/jobs/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(name);
+
+  function files(job, escape) {
+    return (job.result?.files || []).map(({ name }) => {
+      const download = `<a class="btn ghost sm" href="${resultUrl(job.id, name)}" download>⭳ ${escape(name)}</a>`;
+      if (!/\.pdf$/i.test(name)) return download;
+      const query = new URLSearchParams({ job: job.id, file: name });
+      return `<span class="dt-result">${download}` +
+        `<a class="dt-studio" href="/apps/pdf?${escape(query.toString())}">${escape(t("dt.studio"))}</a>` +
+        `<button type="button" class="btn ghost sm" data-continue="${escape(job.id)}" data-file="${escape(name)}">` +
+        `${escape(t("dt.continue"))} →</button></span>`;
+    }).join("");
+  }
+
+  function wire(catalogue) {
+    const lang = window.I18N.getLang();
+    const dialog = document.createElement("dialog");
+    dialog.className = "card dt-next";
+    dialog.setAttribute("aria-labelledby", "next-title");
+    dialog.innerHTML = `<h2 id="next-title" data-i18n="dt.continue"></h2>
+      <p class="dt-filename"></p>
+      <div class="field"><label for="next-tool" data-i18n="dt.nextTool"></label>
+      <select class="input" id="next-tool" autofocus></select></div>
+      <p class="status-msg err" role="status"></p>
+      <div class="toolbar"><button type="button" class="btn ghost" data-i18n="dt.cancel"></button>
+      <button type="button" class="btn" id="next-run" data-i18n="dt.nextOpen"></button></div>`;
+    document.body.append(dialog);
+    window.I18N.applyStatic(dialog);
+    const picker = dialog.querySelector("select");
+    const message = dialog.querySelector("[role=status]");
+    const run = dialog.querySelector("button#next-run");
+    if (!(run instanceof HTMLButtonElement)) return;
+    for (const category of catalogue.categories) {
+      const group = document.createElement("optgroup");
+      group.label = category[lang] || category.en;
+      for (const tool of catalogue.tools) {
+        if (tool.category !== category.id || !tool.ready || !tool.accepts.includes("pdf") ||
+            tool.limits?.some(limit => limit.level === "blocked")) continue;
+        group.append(new Option(tool[lang] || tool.en, tool.id));
+      }
+      if (group.children.length) picker.append(group);
+    }
+    let endpoint;
+    let request;
+    document.getElementById("jobs").addEventListener("click", e => {
+      const trigger = e.target instanceof Element && e.target.closest("button[data-continue]");
+      if (!(trigger instanceof HTMLButtonElement)) return;
+      const { continue: job, file } = trigger.dataset;
+      endpoint = resultUrl(job, file) + "/stage";
+      dialog.querySelector(".dt-filename").textContent = file;
+      message.textContent = "";
+      picker.disabled = false;
+      run.disabled = !picker.value;
+      dialog.showModal();
+    });
+    dialog.querySelector("button").onclick = () => dialog.close();
+    dialog.onclose = () => request?.abort();
+    run.onclick = async () => {
+      request = new AbortController();
+      const { signal } = request;
+      run.disabled = picker.disabled = true;
+      message.textContent = "";
+      try {
+        const res = await fetch(endpoint, { method: "POST", signal });
+        if (res.status === 413) throw new Error(t("dt.nextLarge"));
+        if (res.status === 410 || res.status === 404) throw new Error(t("dt.nextMissing"));
+        if (!res.ok) throw new Error(t("dt.nextFailed"));
+        const { id } = await res.json();
+        if (dialog.open && !signal.aborted) {
+          location.assign("/apps/doctools?upload=" + encodeURIComponent(id) + "#" + encodeURIComponent(picker.value));
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        message.textContent = error.message || t("dt.nextFailed");
+        run.disabled = picker.disabled = false;
+      }
+    };
+  }
+
+  window.DocResults = { files, wire };
+})();

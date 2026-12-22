@@ -419,13 +419,7 @@
   function jobHtml(job) {
     const tool = catalogue.tools.find((x) => x.id === job.tool);
     const busy = job.status === "queued" || job.status === "running";
-    const files = ((job.result && job.result.files) || [])
-      .map(
-        (f) =>
-          `<a class="btn ghost sm" href="${API}/jobs/${encodeURIComponent(job.id)}/files/` +
-          `${encodeURIComponent(f.name)}" download>⭳ ${esc(f.name)}</a>`
-      )
-      .join("");
+    const files = window.DocResults.files(job, esc);
     return (
       `<div class="dt-job"><div class="grow">` +
       `<b>${esc(tool ? label(tool) : job.tool)}</b>` +
@@ -530,6 +524,7 @@
       const res = await fetch(`${API}/catalogue`);
       if (!res.ok) throw new Error(res.statusText);
       catalogue = await res.json();
+      window.DocResults.wire(catalogue);
     } catch {
       $("msg").textContent = t("dt.loadError");
       return;

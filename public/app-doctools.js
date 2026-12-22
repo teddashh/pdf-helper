@@ -293,7 +293,13 @@
   // Show whichever tool the URL names. A hash that matches nothing — a stale
   // bookmark, or a tool that isn't built yet — sends the reader back to the
   // portal rather than leaving them on an empty page.
-  function openFromHash() {
+  async function loadUpload(id) {
+    const res = await fetch(API + "/uploads/" + encodeURIComponent(id));
+    if (!res.ok) throw new Error(t(res.status === 404 ? "dt.nextMissing" : "dt.nextFailed"));
+    return res.json();
+  }
+
+  function openFromHash(uploadId = "") {
     let id;
     try {
       id = decodeURIComponent(location.hash.replace(/^#/, ""));
@@ -308,7 +314,7 @@
     // A tool may bring its own interface instead of the form-and-run panel.
     const custom = current && current.ui === "editor";
     if (window.DocEditor) {
-      if (custom) window.DocEditor.open(current);
+      if (custom) window.DocEditor.open(current, uploadId ? loadUpload(uploadId) : undefined);
       else window.DocEditor.close();
     }
     $("panel").hidden = !current || custom;
@@ -356,6 +362,7 @@
     $("msg").textContent = "";
     renderFiles();
     renderOptions();
+    if (uploadId && takesFiles) addFiles([], uploadId);
   }
 
   function renderFiles() {
@@ -376,8 +383,9 @@
       .join("");
   }
 
-  async function addFiles(list) {
-    const incoming = [...list];
+  async function addFiles(list, uploadId = "") {
+    const input = staged;
+    const incoming = uploadId ? [null] : [...list];
     const notices = [];
     const errors = [];
     if (!current.multiple && incoming.length > 1) {
@@ -385,15 +393,21 @@
       notices.push(t("dt.oneFileOnly"));
     }
     for (const file of incoming) {
-      $("msg").textContent = t("dt.uploading", { name: file.name });
+      $("msg").textContent = uploadId ? t("dt.nextLoading") : t("dt.uploading", { name: file.name });
       try {
-        const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
-          method: "POST",
-          headers: { "content-type": "application/octet-stream" },
-          body: file,
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error || res.statusText);
+        let body;
+        if (uploadId) {
+          body = await loadUpload(uploadId);
+        } else {
+          const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
+            method: "POST",
+            headers: { "content-type": "application/octet-stream" },
+            body: file,
+          });
+          body = await res.json();
+          if (!res.ok) throw new Error(body.error || res.statusText);
+        }
+        if (staged !== input) return;
         if (!current.accepts.includes(body.kind)) {
           // This message already identifies the file.  Keep it out of the
           // generic catch below, which prefixes upload/transport failures with
@@ -408,7 +422,8 @@
           staged.push(body);
         }
       } catch (e) {
-        errors.push(`${file.name}: ${e.message}`);
+        if (staged !== input) return;
+        errors.push(uploadId ? e.message : `${file.name}: ${e.message}`);
       }
     }
     renderFiles();
@@ -532,14 +547,7 @@
     const name = tool ? label(tool) : job.tool;
     const state = t("dt.status." + job.status);
     const busy = job.status === "queued" || job.status === "running";
-    const produced = (job.result && job.result.files) || [];
-    const files = produced
-      .map(
-        (f) =>
-          `<a class="btn ghost sm" href="${API}/jobs/${encodeURIComponent(job.id)}/files/` +
-          `${encodeURIComponent(f.name)}" download>⭳ ${esc(f.name)}</a>`
-      )
-      .join("");
+    const files = window.DocResults.files(job, esc);
     return (
       `<div class="dt-job"><div class="grow">` +
       `<b>${esc(name)}</b>` +
@@ -549,7 +557,7 @@
       (job.error ? `<div class="hint" style="color:#c4314b">${esc(job.error)}</div>` : "") +
       (busy ? `<div class="dt-bar"><i style="width:${job.percent || 0}%"></i></div>` : "") +
       (files ? `<div class="dt-out">${files}</div>` : "") +
-      (job.result && job.result.report ? reportHtml(job, produced.length > 0, !!tool?.reportPrimary) : "") +
+      (job.result && job.result.report ? reportHtml(job, !!files, !!tool?.reportPrimary) : "") +
       `</div>` +
       `<span class="dt-st ${esc(job.status)}">${esc(state)}</span>` +
       (busy
@@ -584,7 +592,7 @@
   // ---- wiring ------------------------------------------------------------
 
   document.getElementById("run").addEventListener("click", run);
-  window.addEventListener("hashchange", openFromHash);
+  window.addEventListener("hashchange", () => openFromHash());
   // A tool with its own interface submits its own jobs; the list below is
   // still where they show up.
   document.addEventListener("doctools:job", refreshJobs);
@@ -656,12 +664,19 @@
       const res = await fetch(`${API}/catalogue`);
       if (!res.ok) throw new Error(String(res.status));
       catalogue = await res.json();
+      window.DocResults.wire(catalogue);
     } catch {
       $("no-tool").hidden = false;
       $("no-tool").textContent = t("dt.loadError");
       return;
     }
-    openFromHash();
+    const url = new URL(location.href);
+    const uploadId = url.searchParams.get("upload");
+    if (uploadId !== null) {
+      url.searchParams.delete("upload");
+      history.replaceState(history.state, "", url);
+    }
+    openFromHash(uploadId || "");
     refreshJobs();
   })();
 })();
