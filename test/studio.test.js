@@ -235,3 +235,24 @@ test("stopping review frees the UI even when the current page read stalls", asyn
   wait.resolve({text:"query"});
   assert.equal(result,"AbortError");
 });
+
+test("text search reuses bounded text by PDF and source page, never across files", async () => {
+  const {inspectPage} = await import("../public/studio/review.mjs");
+  let reads = 0;
+  const make = str=>({pdf:{getPage:async()=>({
+    getTextContent:async()=>{ reads++;return {items:[{str}]}; },cleanup(){}
+  })}});
+  const item = {source:0,index:0,angle:0};
+  const signal = new AbortController().signal;
+  const a = make("coast");
+  const b = make("harbour");
+  const long = make("L".repeat(100000));
+  const read = async (file,angle)=> (await inspectPage([file],{...item,angle},signal,true)).text;
+  assert.equal(await read(a,90),"coast");
+  assert.equal(await read(a,0),"coast");
+  assert.equal(await read(b,0),"harbour");
+  assert.equal(reads,2);
+  await read(long,0);
+  await read(long,0);
+  assert.equal(reads,4);
+});
