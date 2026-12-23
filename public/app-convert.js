@@ -94,7 +94,6 @@
   let catalogue = { suites: [], tools: [] };
   let staged = []; // uploads: { id, name, kind, bytes }
   let chosen = ""; // the output format, once picked
-  let submitting = false;
 
   const toolOf = (route) => catalogue.tools.find((x) => x.id === route.tool);
   const family = () => (staged.length ? FAMILY[staged[0].kind] : "");
@@ -328,7 +327,7 @@
     renderOptions();
   }
 
-  const uploads = window.DocResults.wireUploads(addFiles, () => !submitting && !!route() && !unavailable(route()));
+  const uploads = window.DocResults.wireUploads(addFiles, () => !!route() && !unavailable(route()));
 
   async function addFiles(list, _id, signal) {
     const incoming = [...list];
@@ -397,32 +396,11 @@
       $("msg").textContent = invalid;
       return;
     }
-    submitting = true;
-    uploads.update();
-    $("msg").textContent = t("dt.submitting");
-    try {
-      const res = await fetch(`${API}/jobs`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          tool: route().tool,
-          uploadIds: staged.map((f) => f.id),
-          options: buildOptions(),
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || res.statusText);
-      // The files stay staged: wanting the same document in a second format is
-      // the ordinary next thought, and re-uploading it to ask would be silly.
-      for (const input of $("options").querySelectorAll('input[type="password"]')) if (input instanceof HTMLInputElement) input.value = "";
-      $("msg").textContent = t("dt.queued");
-      refreshJobs();
-    } catch (e) {
-      $("msg").textContent = e.message;
-    } finally {
-      submitting = false;
-      uploads.update();
-    }
+    await uploads.submit({
+      tool: route().tool,
+      uploadIds: staged.map(file=>file.id),
+      options: buildOptions(),
+    }, refreshJobs);
   }
 
   // ---- conversions --------------------------------------------------------

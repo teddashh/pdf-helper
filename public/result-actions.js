@@ -118,7 +118,8 @@
     const run = document.getElementById("run");
     let controller = new AbortController();
     let queue = [];
-    const update = () => { run.disabled = !!queue.length || !ready(); };
+    let submitting = false;
+    const update = () => { run.disabled = submitting || !!queue.length || !ready(); };
     async function enqueue(files, uploadId = "") {
       queue.push({ files, uploadId });
       if (queue.length > 1) return;
@@ -155,7 +156,45 @@
       drop.classList.remove("over");
       if (event.dataTransfer?.files.length) void enqueue([...event.dataTransfer.files]);
     };
-    return { enqueue, update, reset() {
+    // A tool switch owns a new queue and new controls. An old completion
+    // must never clear credentials or unlock a request in the new form.
+    async function submit(payload, refreshJobs) {
+      if (submitting || queue.length || !ready()) return;
+      const owner = controller;
+      const message = document.getElementById("msg");
+      const passwords = new Map([...document.querySelectorAll('#options input[type="password"]')]
+        .filter(input=>input instanceof HTMLInputElement).map(input=>[input,input.value]));
+      const signal = AbortSignal.any([owner.signal,AbortSignal.timeout(30000)]);
+      submitting = true;
+      update();
+      message.textContent = t("dt.submitting");
+      try {
+        const res = await fetch(base+"/jobs",{
+          method:"POST", headers:{"content-type":"application/json"},
+          signal, body:JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (owner !== controller) return;
+        if (!res.ok) {
+          message.textContent = body.error || res.statusText;
+          return;
+        }
+        for (const [input,value] of passwords) {
+          if (input.value === value) input.value = "";
+        }
+        if (!queue.length) message.textContent = t("dt.queued");
+      } catch {
+        if (owner === controller) message.textContent = t("dt.submitUnknown");
+      } finally {
+        if (owner === controller) {
+          submitting = false;
+          update();
+        }
+        void refreshJobs();
+      }
+    }
+    return { enqueue, submit, update, reset() {
+      submitting = false;
       controller.abort();
       controller = new AbortController();
       queue = [];

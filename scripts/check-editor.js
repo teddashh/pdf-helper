@@ -87,6 +87,28 @@ async function check() {
     await page.waitForSelector("#ed-sheet img");
     assert(await page.isDisabled("#ed-undo"));
     assert(await page.isDisabled("#ed-redo"));
+    // A stalled request must not own controls or messages in a different tool.
+    await page.goto(url+"#pdf-booklet");
+    await page.waitForSelector("#drop");
+    await page.setInputFiles("#picker",file);
+    await page.waitForSelector(".dt-file");
+    const hold = new AbortController();
+    const pending = once(hold.signal,"abort");
+    await page.route("**/jobs",async route=>{
+      if (route.request().method()!=="POST") return route.continue();
+      await pending;
+      await route.fulfill({json:{id}});
+    });
+    const posted = page.waitForRequest(r=>r.url().endsWith("/jobs") && r.method()==="POST");
+    await page.click("#run");
+    await posted;
+    try {
+      await page.evaluate(()=>{globalThis.location.hash="pdf-rotate";});
+      await page.waitForFunction(()=>globalThis.document.querySelectorAll(".dt-file").length===0);
+      await page.setInputFiles("#picker",file);
+      await page.waitForSelector(".dt-file");
+      assert.equal(await page.isEnabled("#run"),true,"previous submission owns new controls");
+    } finally { hold.abort(); }
     assert.deepEqual(errors,[]);
     console.log("Editor cancellation and real document retry passed");
   } finally {
