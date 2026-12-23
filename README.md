@@ -12,9 +12,19 @@ Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illu
 2. Adding PDFs replaces the sample. Click a page, use the corner checkboxes, Shift-click a range or enter `1, 3-6`. Drag to move a group or use Earlier and Later. Rotate, reverse, duplicate or remove pages. Undo and redo retain up to 50 edits. Switching languages keeps the layout.
 3. For two scan stacks, add fronts first and backs second. Choose whether the backs were scanned in reverse. Allow one extra front for a final single-sided sheet. For unequal stacks use the local `pdf-interleave` tool.
 4. **Check blanks & duplicates** flags white pages without text and repeated 720 px previews with matching text and geometry. It skips annotated pages. Inspect candidates side by side before selecting and removing them. A low-resolution preview can miss details. Search requires a text layer. Run OCR first for scans.
-5. Choose original page size or an A4 or Letter booklet with left or right binding. In the installed app, **Continue with** sends just the composed PDF to the selected tool server. Save your layout first. Navigating away clears browser history for these edits. Job results can reopen in Studio or continue to a compatible tool without another browser upload.
+5. Select one page and open **Chapter bookmarks** to name it. Use the index to jump to a chapter. With focus on a thumbnail, use the arrow keys, Home or End to move. Hold Shift to extend the selection.
+6. Choose **Original size** for individual pages. Studio rebuilds supported internal links and nested bookmarks to pages you keep. If a target appears twice, the first copy receives the link. Choose A4, A3, Letter or Legal for a left or right booklet or a 2, 4, 6 or 9-page handout. Preview a sheet before printing. Booklets and handouts omit navigation and annotations.
+7. Use **Save project** to keep an editable `layout.pdfstudio`. **Open project** restores the source files, pages, rotations, chapters, selection, output scope and layout. Undo history starts fresh. A failed import leaves the current layout intact. Cancel opening, inspection or background export without closing the tab.
 
-Studio accepts up to 12 files, 60 MiB and 500 pages in total, including retained sources for undo. Clear to start over. Use the dedicated tools for locked PDFs and form fields. Exports rebuild pages and omit internal destinations. Bookmarks and signatures may be lost. Booklets omit annotations. **Page selection and cropping are unsuitable for redaction.** Use the redaction tool to remove confidential content and verify the result.
+**Keep projects private.** A project embeds the full original PDF for each source still used, including pages you removed. Export a PDF for distribution. Signatures become invalid when a document is rebuilt. **Never use page selection or cropping for redaction.** Remove sensitive content with a redaction tool and check the output.
+
+Studio accepts up to 12 PDFs, 60 MiB and 500 pages, counting sources kept for undo. Handle locked files and forms with the dedicated tools first.
+
+### Continue in the local app
+
+Save the project before leaving. **Continue with** sends the composed PDF to a compatible local tool. Reopen a result in Studio or stage it for another job without uploading it again. Cancel a slow editor load, or use Undo and Redo for up to 50 edits, including text replacements. An interrupted drag rolls back.
+
+**My jobs** pauses refresh in hidden tabs. Failed refreshes retry at increasing intervals up to 30 seconds. Use **Refresh now** to check immediately. If submission times out, check job history before submitting again. Staged inputs remain available while a job waits, runs or finishes cancelling. Expired inputs are eligible for cleanup after the worker exits.
 
 ## Installation
 
@@ -98,17 +108,19 @@ npm run lint
 npm test
 npm run smoke
 node scripts/check-chain.js
+node scripts/check-editor.js
 node scripts/check-studio.js
 npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-The release passed 602 tests. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 102 message pairs, 120,721 bytes of top-level assets and 5,235,020 bytes in Studio, including the browser engines and font resources.
+The release passed 620 tests. An independent PDF reader verified all 24 sheet layouts, page text, rotations, omitted pages, link targets and nested bookmarks. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 106 message pairs, 126,713 bytes of top-level assets and 5,258,041 bytes in Studio, including the browser engines and font resources.
 
 Each benchmark used one warm-up and seven alternating measured pairs on this host. The values are medians. Other hardware and documents will give different results.
 
 | Operation | Earlier | Current | Output check |
 |---|---:|---:|---|
+| Repeat a text search for `coast` across 30 pages in Chromium | 166.7 ms | 2.4 ms | Five copies of the field guide returned identical matches. Only text up to 8,192 UTF-16 code units per page is cached. |
 | Rotate one of six visible pages in Chromium | 86.1 ms | 29.1 ms | Reused five thumbnails. All six images matched pixel for pixel. |
 | Submit and cancel 40 jobs with 2,500 archived and 100 pending | 176.49 ms | 76.18 ms | Matching job states and ordering with separate SQLite indexes for pending work. |
 | Merge two 96-page PDFs on PyMuPDF 2.3 | 4,436.5 ms | 1,103.5 ms | Contiguous inserts preserved text, rotation, bookmarks, links and 36 dpi renders. |
@@ -120,12 +132,15 @@ node scripts/benchmark_queue.js
 before=$(mktemp -d)
 git archive 4565aa3 public | tar -x -C "$before"
 node scripts/benchmark_studio.js "$before"
+search_base=$(mktemp -d)
+git archive 2c0173b public | tar -x -C "$search_base"
+node scripts/benchmark_studio.js "$search_base" --search
 ```
 
 `npm run site` builds the [catalogue](lib/doctools/registry.js) and the same browser Studio under `_site/`. Preview with `python -m http.server 8000 --bind 127.0.0.1 --directory _site`. The site has no document server. After merging to `main`, publish with `gh workflow run pages.yml --repo teddashh/pdf-helper --ref main`. The manual workflow deploys only the generated static files.
 
 ## License and source
 
-The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.0.0 source](https://github.com/teddashh/pdf-helper/tree/v1.0.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.1.0 source](https://github.com/teddashh/pdf-helper/tree/v1.1.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
 
 Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md#browser-engines) and the license files distributed with each resource. The license above does not apply to documents you process.

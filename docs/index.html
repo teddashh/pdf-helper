@@ -26,11 +26,12 @@
     <section class="intro">
       <div>
         <h2 data-zh="先試試這份六頁圖鑑">Try the six-page field guide</h2>
-        <p data-zh="在上方搜尋 coast，選取符合的頁面，將輸出範圍改成「只匯出選取頁」。選擇 A4 小冊後，按任一面核對頁序，再下載列印。">Search for coast above and select the matches. Choose Selection only and an A4 booklet. Click a sheet side to check the page order before downloading.</p>
-        <p data-zh="加入自己的 PDF 後，可拖曳重排、比對重複頁或交錯合併兩疊掃描頁。檔案全程留在瀏覽器。">Drop in your PDFs to reorder pages, compare duplicates or interleave two scans. Your files stay in the browser on this site.</p>
+        <p data-zh="選一頁，在「章節書籤」輸入標題。用方向鍵移動，按住 Shift 連選。試試每張 4 頁的講義，按一下紙張核對版面。">Choose a page and add a chapter bookmark. Move with the arrow keys and hold Shift to extend the selection. Try a four-page handout and click a sheet to check the layout.</p>
+        <p data-zh="選「原頁面尺寸」保留指向選入頁面的書籤與跳頁連結。列印可選四種紙張、左右裝訂小冊或每張 2、4、6、9 頁的講義。">Choose Original size for bookmarks and links to retained pages. Print on four paper sizes as a left or right booklet or a 2, 4, 6 or 9-page handout.</p>
+        <p data-zh="儲存 .pdfstudio 專案，稍後可繼續編排。專案含完整來源 PDF，包括移除的頁面，請妥善保管。本站只在瀏覽器處理檔案。">Save a .pdfstudio project to pick up later. Keep it private. It includes the full source PDFs, even removed pages. Files stay in your browser on this site.</p>
         <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="安裝本機版">Install locally</a>
         <a class="btn ghost" href="#catalogue" data-zh="瀏覽工具">Explore tools</a>
-        <p class="notice" data-zh="本機版另有 40 個工具。用「接著處理」將選頁送交 OCR 或編輯器，再從作業結果開回工作台。">The local app adds 40 tools. Use Continue with to send pages to OCR or the editor, then reopen the result in Studio.</p>
+        <p class="notice" data-zh="本機版另有 40 個工具。編輯器支援復原與重做。可取消載入，離線後可手動更新作業狀態。">Install locally for 40 tools, editor undo and redo, cancellable loading and manual job refresh after a connection failure.</p>
       </div>
       <div class="card demo">
         <h2 data-zh="估算紙張用量">Estimate paper use</h2>
@@ -59,8 +60,8 @@
         <li data-zh="正反面交錯合併">Interleave fronts and backs</li>
         <li data-zh="接著處理 → OCR">Continue with OCR</li>
         <li data-zh="預覽空白與重複頁">Review blank and repeated pages</li>
-        <li data-zh="開回工作台核對選頁">Reopen and inspect pages</li>
-        <li data-zh="排版成冊">Print a booklet</li>
+        <li data-zh="新增書籤並存專案">Add chapters and save a project</li>
+        <li data-zh="預覽小冊或講義">Preview a booklet or handout</li>
       </ol>
     </section>
     <section class="card speed">
@@ -76,11 +77,13 @@
     </section>
     <section class="card speed queue">
       <div>
-        <h2 data-zh="佇列與縮圖效能">Queue and preview timing</h2>
+        <h2 data-zh="搜尋、佇列與縮圖效能">Search, queue and preview timing</h2>
         <p data-zh="在 2,500 筆封存與 100 筆待處理作業下，送出並取消 40 次的耗時中位數減少 56.8%。六頁範例旋轉一頁時，保留五張縮圖，六張圖的像素皆相同。">With 2,500 archived and 100 pending jobs, 40 submit and cancel pairs took 56.8% less time. Rotating one page kept five thumbnails. All six matched the earlier renders pixel for pixel.</p>
+        <p data-zh="五份範例共 30 頁，重複搜尋 coast。快取每頁文字後，七組結果的命中頁完全相同。">Repeat a search for coast across five copies of the guide, 30 pages in total. Caching page text returned identical matches in all seven pairs.</p>
         <small data-zh="各測試暖機後交錯量測七組，取中位數。實際時間依裝置而異。">Medians of seven alternating pairs after warm-up. Times vary by device.</small>
       </div>
       <div class="timings">
+        <div><span data-zh="重複搜尋">Repeat search</span><b>166.7 → 2.4 ms</b></div>
         <div><span data-zh="作業佇列">Job queue</span><b>176.49 → 76.18 ms</b></div>
         <div><span data-zh="旋轉後更新縮圖">Thumbnail update</span><b>86.1 → 29.1 ms</b></div>
       </div>
@@ -96,7 +99,7 @@
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.md">English</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.zh-TW.md">繁體中文</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/UPSTREAMS.md" data-zh="上游紀錄">Upstreams</a>
-      <a href="https://github.com/teddashh/pdf-helper/tree/v1.0.0" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
+      <a href="https://github.com/teddashh/pdf-helper/tree/v1.1.0" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
     </footer>
     </div>
   </main>

@@ -34,9 +34,13 @@ async function checkSite() {
       for (const locale of ["en", "zh-Hant"]) {
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
-        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.0.0"]');
+        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.1.0"]');
         assert.equal(await source.textContent(), locale === "en" ? "Source code · AGPL-3.0" : "原始碼 · AGPL-3.0");
         assert.equal(await page.locator("article").count(), TOOLS.length);
+        assert.equal(await page.locator("#ps-layout option").count(),25);
+        assert.equal(await page.textContent("#ps-save"),locale === "en" ? "Save project" : "儲存專案");
+        assert.match(await page.textContent(".intro"),/\.pdfstudio/);
+        assert.match(await page.textContent(".timings"),/166\.7 → 2\.4 ms/);
         assert.equal(await page.textContent("#studio h1"),locale === "en" ? "Page Studio" : "頁面工作台");
         assert.equal(await page.locator(".sheet").count(),6);
         await page.evaluate(()=>globalThis.scrollTo(0,0));

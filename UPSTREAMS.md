@@ -1,6 +1,6 @@
 # PDF dependencies and references
 
-Reviewed on 2026-12-22. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
+Reviewed on 2026-12-23. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
 
 ## Runtime
 
@@ -38,21 +38,29 @@ The following public repositories were active or unarchived at inspection. The n
 | Project | Default branch commit | Comparison point |
 |---|---|---|
 | [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | `cb1274f4d695` | Grouping PDF operations and showing required capabilities |
-| [alam00000/bentopdf](https://github.com/alam00000/bentopdf) | `892157b8dc04` | Searchable catalogue and local processing |
+| [alam00000/bentopdf](https://github.com/alam00000/bentopdf) | `6436bf48791f` | Searchable catalogue and local processing |
 | [pdfarranger/pdfarranger](https://github.com/pdfarranger/pdfarranger) | `086de613894a` | Page order, rotations and splitting spreads |
 | [torakiki/pdfsam](https://github.com/torakiki/pdfsam) | `bb49b8710d16` | Alternating front and back scan stacks |
 | [pdfcpu/pdfcpu](https://github.com/pdfcpu/pdfcpu) | `a21a372de686` | Booklet imposition and sheet layout |
 | [qpdf/qpdf](https://github.com/qpdf/qpdf) | `007cd91a12f3` | Page selection and structural inspection |
-| [ocrmypdf/OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) | `aa861978b181` | OCR orientation and searchable text |
+| [ocrmypdf/OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) | `849d26da042f` | OCR orientation and searchable text |
 | [vslavik/diff-pdf](https://github.com/vslavik/diff-pdf) | `26181db40f57` | Visual comparison and highlighted changes |
-| [pymupdf/PyMuPDF](https://github.com/pymupdf/PyMuPDF) | `7a7fabc4efbd` | Rendering, document editing and contiguous page insertion |
-| [py-pdf/pypdf](https://github.com/py-pdf/pypdf) | `21e7f851b92b` | Page selection, merging and metadata |
+| [pymupdf/PyMuPDF](https://github.com/pymupdf/PyMuPDF) | `cd8be6339b0a` | Rendering, document editing and contiguous page insertion |
+| [py-pdf/pypdf](https://github.com/py-pdf/pypdf) | `a9178664fa61` | Page selection, merging and metadata |
 | [pdfme/pdfme](https://github.com/pdfme/pdfme) | `272f7dce3b0f` | Form fields and document generation |
-| [LibreOffice/core](https://github.com/LibreOffice/core) | `6eb08a97e771` | Headless Office conversion |
+| [LibreOffice/core](https://github.com/LibreOffice/core) | `56fafde25cfe` | Headless Office conversion |
 | [tesseract-ocr/tesseract](https://github.com/tesseract-ocr/tesseract) | `86c6c547f937` | OCR language packs |
 | [Hopding/pdf-lib](https://github.com/Hopding/pdf-lib) | `93dd36e85aa6` | Browser-facing document manipulation |
 | [mozilla/pdf.js](https://github.com/mozilla/pdf.js) | `fee7cd0a70f9` | Page rendering and navigation |
 
+
+## 1.1.0 integration checks
+
+All nine direct Python dependencies matched their published releases on the review date. The installed versions of PDF.js and pdf-lib remain pinned. Changes to the comparison branches covered BentoPDF contributor paperwork, OCRmyPDF text quality experiments, PyMuPDF builds and diagnostics, pypdf image decoding and LibreOffice accessibility. These branch tips are comparison points. The runtime uses the released packages above.
+
+Studio uses PDF.js for preview and text extraction. A dedicated browser worker uses pdf-lib to rebuild internal destinations and nested bookmarks for original-size output. Preview and print export share the same sheet plan. A separate reader checked all 24 paper and layout combinations. Browser tests exercise project recovery, editor cancellation, output downloads and transfer to the job queue.
+
+[Pillow advisory GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) lists 13.0.0 as affected and lists no patched version. The application does not call the affected ImageMath operations. The advisory remains open.
 
 ## Rechecking releases
 
