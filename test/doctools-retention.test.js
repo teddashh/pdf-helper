@@ -78,3 +78,35 @@ test("a metadata collision preserves the original and rolls back both upload pat
   assert.equal(fs.existsSync(binary),false);
   assert.equal(fs.readFileSync(metadata,"utf8"),original);
 });
+
+test("expiry stays inside actual owner directories and collects orphaned metadata", t=>{
+  const directory = temp(t);
+  const store = new UploadStore({directory,ttlMs:1000});
+  const file = store.put("a",pdf,"a.pdf");
+  const binary = store.get("a",file.id).path;
+  fs.unlinkSync(binary);
+  const outside = temp(t);
+  fs.symlinkSync(outside,path.join(directory,"a".repeat(32)),"dir");
+  const foreign = path.join(outside,file.id+".bin");
+  const unrelated = path.join(path.dirname(binary),"other.bin");
+  const link = path.join(path.dirname(binary),"b".repeat(32)+".bin");
+  fs.writeFileSync(foreign,pdf);
+  fs.writeFileSync(unrelated,pdf);
+  fs.symlinkSync(foreign,link);
+  assert.equal(store.sweep(Date.now()+5000),1);
+  assert.ok(fs.existsSync(foreign));
+  assert.ok(fs.existsSync(unrelated));
+  assert.ok(fs.lstatSync(link).isSymbolicLink());
+  assert.equal(fs.existsSync(binary.replace(/\.bin$/, ".json")),false);
+  assert.equal(store.sweep(Date.now()+5000),0);
+});
+
+test("explicit removal distinguishes already gone files from a filesystem failure", t=>{
+  const store = new UploadStore({directory:temp(t)});
+  const {id} = store.put("a",pdf,"a.pdf");
+  const mock = t.mock.method(fs,"unlinkSync",()=>{ throw Object.assign(new Error("denied"),{code:"EACCES"}); });
+  assert.throws(()=>store.remove("a",id),{code:"EACCES"});
+  mock.mock.restore();
+  assert.equal(store.remove("a",id),true);
+  assert.equal(store.remove("a",id),false);
+});
