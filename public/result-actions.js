@@ -208,13 +208,31 @@
     alert.id = "job-alert";
     alert.className = "status-msg err";
     alert.setAttribute("role","status");
-    list.before(alert);
+    const retry = document.createElement("button");
+    retry.id = "job-retry";
+    retry.className = "btn ghost sm";
+    retry.type = "button";
+    retry.hidden = true;
+    retry.textContent = t("dt.retryJobs");
+    retry.onclick = refresh;
+    list.before(alert,retry);
+    let delay = 3000;
     let latest;
     let timer;
     const cancelling = new Set();
-    async function refresh() {
+    function stop() {
       clearTimeout(timer);
       latest?.abort();
+    }
+    document.addEventListener("visibilitychange", () => document.hidden ? stop() : refresh());
+    window.addEventListener("pagehide",stop);
+    window.addEventListener("pageshow",e=>{ if (e.persisted) void refresh(); });
+    window.addEventListener("online",refresh);
+
+    async function refresh() {
+      stop();
+      if (document.hidden) return;
+      retry.disabled = true;
       const current = new AbortController();
       latest = current;
       try {
@@ -224,6 +242,8 @@
         if (!res.ok) throw new Error(res.statusText);
         const jobs = (await res.json()).jobs.filter(include);
         if (current.signal.aborted) return;
+        retry.hidden = true;
+        delay = 3000;
         if (jobs.length) {
           list.innerHTML = jobs.map(jobHtml).join("");
           for (const button of list.querySelectorAll("button[data-cancel]")) {
@@ -236,7 +256,10 @@
       } catch {
         if (current.signal.aborted) return;
         list.textContent = t("dt.jobsOffline");
-        timer = setTimeout(refresh,3000);
+        retry.disabled = false;
+        retry.hidden = false;
+        timer = setTimeout(refresh,delay);
+        delay = Math.min(delay*2,30000);
       }
     }
     list.addEventListener("click", async e => {

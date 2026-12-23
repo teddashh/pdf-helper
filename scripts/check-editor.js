@@ -42,6 +42,7 @@ async function check() {
     await page.waitForSelector("#ed-sheet img");
     assert.equal(polls,1);
     assert(await page.isVisible("#ed-apply"));
+    assert(await page.isHidden("#ed-stop"));
     const draw = async (finish,other = false) => {
       await page.click('[data-tool="rect"]');
       await page.evaluate(({finish,other})=>{
@@ -109,8 +110,26 @@ async function check() {
       await page.waitForSelector(".dt-file");
       assert.equal(await page.isEnabled("#run"),true,"previous submission owns new controls");
     } finally { hold.abort(); }
+    const denied = new AbortController();
+    const failed = once(denied.signal,"abort");
+    let offline = true;
+    await page.unroute("**/jobs");
+    await page.route("**/jobs",async route=>{
+      if (offline) {
+        await route.fulfill({status:503,body:"Unavailable"});
+        denied.abort();
+      } else await route.fulfill({json:{jobs:[]}});
+    });
+    await page.evaluate(()=>globalThis.document.dispatchEvent(new Event("doctools:job")));
+    await failed;
+    await page.waitForFunction(()=>globalThis.document.getElementById("jobs").textContent.includes("trying again"));
+    assert(await page.isVisible("#job-retry"),"No manual refresh after connection loss");
+    offline = false;
+    await page.click("#job-retry");
+    await page.waitForSelector("#job-retry",{state:"hidden"});
+    assert(!(await page.textContent("#jobs")).includes("trying again"));
     assert.deepEqual(errors,[]);
-    console.log("Editor cancellation and real document retry passed");
+    console.log("Editor cancellation, pointer rollback, undo, apply, stale submissions and offline retry passed");
   } finally {
     await browser.close();
     await new Promise(resolve=>server.close(resolve));
