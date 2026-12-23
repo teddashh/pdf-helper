@@ -28,3 +28,16 @@ test("failed inserts and invalid parameters leave no scratch directories or pend
   assert.equal(q.runtimeParams.size,0);
   assert.equal(q.running.size,0);
 });
+
+test("unserializable runner results fail safely and release the next office job", async t=>{
+  const q = queue(t,async job=>job.tool === "fixture" ? {bad:1n} : {ok:true});
+  const first = q.submit(request);
+  const next = q.submit({...request,tool:"second"});
+  await new Promise(resolve=>setImmediate(resolve));
+  const failed = q.get(first.id,request.owner);
+  assert.equal(failed.status,"failed");
+  assert.match(failed.error,/serializ/);
+  assert.equal(failed.result,null);
+  assert.deepEqual(q.get(next.id,request.owner).result,{ok:true});
+  assert.equal(q.running.size,0);
+});
