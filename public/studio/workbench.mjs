@@ -106,6 +106,7 @@ async function mount() {
   const files = /** @type {HTMLInputElement} */ (document.getElementById("ps-files"));
   const range = /** @type {HTMLInputElement} */ (document.getElementById("ps-range"));
   const view = /** @type {HTMLDialogElement} */ (document.getElementById("ps-view"));
+  const chapter = /** @type {HTMLInputElement} */ (document.getElementById("ps-chapter"));
   const grid = document.getElementById("ps-grid");
   let sources = [];
   let plan = new PagePlan();
@@ -161,6 +162,11 @@ async function mount() {
     get("redo").disabled = busy || !plan.canRedo;
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
     for (const id of ["reset","all","select","scope","layout","search","audit","find"]) get(id).disabled = busy || !n;
+    const title = count === 1 ? plan.pages[s[0]].chapter || "" : "";
+    chapter.disabled = get("mark").disabled = busy || count !== 1;
+    get("unmark").disabled = chapter.disabled || !title;
+    get("index").inert = busy;
+    chapter.value = title;
     get("weave").disabled = busy;
     get("backs").disabled = busy;
     get("send").disabled = get("export").disabled;
@@ -228,6 +234,23 @@ async function mount() {
       tiles.watch(tile);
       return tile;
     });
+    const chapters = [];
+    plan.pages.forEach((page,i)=>{
+      if (!page.chapter) return;
+      const link = document.createElement("button");
+      link.textContent = (i+1)+" · "+page.chapter;
+      link.onclick = () => {
+        anchor = i;
+        plan.select([i]);
+        controls();
+        items[i].querySelector("button").focus();
+      };
+      chapters.push(link);
+      items[i].classList.add("chapter");
+      items[i].title = page.chapter+" · "+items[i].title;
+    });
+    get("marks").textContent = String(chapters.length);
+    get("index").replaceChildren(...chapters);
     grid.replaceChildren(...items);
     controls();
   }
@@ -299,6 +322,8 @@ async function mount() {
     range.setAttribute("aria-label",ui("Page range","頁碼範圍"));
     get("scope").setAttribute("aria-label",ui("Pages to export","輸出範圍"));
     get("layout").setAttribute("aria-label",ui("Print layout and binding","列印方式與裝訂邊"));
+    chapter.placeholder = ui("Chapter title","章節標題");
+    chapter.setAttribute("aria-label",chapter.placeholder);
     find.placeholder = ui("Search page text","搜尋頁面文字");
     find.setAttribute("aria-label",find.placeholder);
     grid.setAttribute("aria-label",ui("Drop PDF files here","把 PDF 拖到這裡"));
@@ -312,12 +337,16 @@ async function mount() {
     try {
       if (typeof action === "number") plan.move(action);
       else if (action === "undo" || action === "redo") plan.history(action === "undo" ? -1 : 1);
-      else plan.edit(action);
+      else if (action === "mark" || action === "unmark") {
+        if (action === "mark" && !chapter.value.trim()) return chapter.focus();
+        plan.chapter(action === "mark" ? chapter.value : "");
+      } else plan.edit(action);
       dirty = true;
       render();
     } catch (error) { explain(error); }
   }
-  for (const id of ["turn","copy","reverse","delete","undo","redo"]) get(id).onclick = () => edit(id);
+  chapter.onkeydown = e => { if (e.key === "Enter") get("mark").click(); };
+  for (const id of ["mark","unmark","turn","copy","reverse","delete","undo","redo"]) get(id).onclick = () => edit(id);
   const backs = /** @type {HTMLInputElement} */ (document.getElementById("ps-backs"));
   get("weave").onclick = () => edit(backs.checked ? "weave-reverse" : "weave");
   get("prev").onclick = () => edit(plan.selection[0]-1);

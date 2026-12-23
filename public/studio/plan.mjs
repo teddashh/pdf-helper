@@ -42,7 +42,8 @@ export class PagePlan {
       if (!item || !Number.isInteger(item.source) || item.source < 0 || item.source >= counts.length ||
           !Number.isInteger(item.index) || item.index < 0 || item.index >= counts[item.source] ||
           ![0,90,180,270].includes(item.angle)) throw new Error("project");
-      return {source:item.source,index:item.index,angle:item.angle};
+      if (item.chapter !== undefined && (typeof item.chapter !== "string" || item.chapter.length > 120)) throw new Error("project");
+      return {source:item.source,index:item.index,angle:item.angle,...(item.chapter ? {chapter:item.chapter} : {})};
     });
     if (plan.sourceIds.length !== counts.length) throw new Error("project");
     plan.#sources = counts.length;
@@ -96,6 +97,16 @@ export class PagePlan {
     if (remaining.some((page, i) => page !== this.pages[i])) {
       this.#commit(remaining, this.selection.map((_, i) => at + i));
     }
+  }
+
+  chapter(value) {
+    const title = value.trim();
+    if (this.selection.length !== 1 || title.length > 120) throw new RangeError("chapter");
+    const at = this.selection[0];
+    if ((this.pages[at].chapter || "") === title) return;
+    const pages = this.pages.slice();
+    pages[at] = {...pages[at],chapter:title};
+    this.#commit(pages,this.selection);
   }
 
   edit(action) {

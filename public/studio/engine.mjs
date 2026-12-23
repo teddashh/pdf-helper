@@ -107,7 +107,10 @@ export async function assemble(sources, pages, layout = "pages") {
   }
   if (layout === "pages") {
     for (const page of copies) output.addPage(page);
-    writeOutline(output,copies,outline,lib);
+    pages.forEach((page,at)=>{
+      if (page.chapter) outline.push({at,title:page.chapter,view:["Fit"],children:[]});
+    });
+    writeOutline(output,copies,outline.sort((a,b)=>a.at-b.at),lib);
   } else {
     const [width,height] = layout.startsWith("letter-") ? [792,612] : [841.89,595.28];
     for (const pair of bookletPairs(copies.length,layout.endsWith("-right"))) {

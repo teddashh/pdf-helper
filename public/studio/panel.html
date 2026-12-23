@@ -47,6 +47,16 @@
     <button id="ps-audit"><span data-zh="檢查空白與重複頁">Check blanks &amp; duplicates</span></button>
     <button id="ps-stop" hidden data-zh="停止檢查">Stop</button>
   </div>
+  <details class="ps-chapters">
+    <summary><span data-zh="章節書籤">Chapter bookmarks</span> <b id="ps-marks"></b></summary>
+    <p data-zh="選取單頁並命名。章節與原有書籤會保留在原尺寸 PDF 中。">Name a single selected page. Original-size PDFs include your chapters and existing bookmarks.</p>
+    <div class="ps-tools">
+      <input id="ps-chapter" class="input" maxlength="120" autocomplete="off">
+      <button id="ps-mark" class="btn" data-zh="設定章節">Set chapter</button>
+      <button id="ps-unmark" data-zh="移除章節">Remove chapter</button>
+    </div>
+    <div id="ps-index"></div>
+  </details>
   <section id="ps-proof" hidden>
     <p id="ps-proof-hint"></p>
     <div id="ps-proof-list"></div>

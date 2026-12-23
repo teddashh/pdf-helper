@@ -114,3 +114,11 @@
 #ps-canvas.two span { background:white; color:var(--tm-muted); text-align:center; padding:20px 0 }
 #ps-canvas.two.zoom { grid-template-columns:max-content max-content }
 #ps-canvas.two.zoom span { min-width:35vw }
+.ps-chapters { padding:10px 16px; border-bottom:1px solid var(--tm-line) }
+.ps-chapters summary { cursor:pointer; font-weight:600; color:var(--tm-purple-deep) }
+#studio .ps-chapters p { margin-top:8px }
+.ps-chapters .ps-tools { padding:8px 0 }
+#studio #ps-chapter { flex:1; min-width:135px; max-width:100% }
+#ps-index { display:flex; gap:6px; flex-wrap:wrap; max-height:160px; overflow:auto }
+#studio #ps-index button { max-width:100%; overflow-wrap:anywhere; background:var(--tm-bg); color:var(--tm-purple-deep) }
+.sheet.chapter .ps-thumb::after { content:""; position:absolute; right:10px; top:0; width:16px; height:25px; background:var(--accent); clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%) }

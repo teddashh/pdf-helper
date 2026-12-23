@@ -37,6 +37,16 @@ async function checkStudio() {
     assert(wasCancelled,"export must be cancellable");
     await page.waitForFunction(()=>globalThis.document.getElementById("ps-status").textContent==="Cancelled");
     assert.equal(await tiles.count(),6);
+    await page.click(".ps-chapters summary");
+    await page.fill("#ps-chapter","Field notes");
+    await page.press("#ps-chapter","Enter");
+    assert.equal(await page.textContent("#ps-index button"),"1 · Field notes");
+    await page.click("#ps-index button");
+    await click("unmark");
+    assert.equal(await page.textContent("#ps-marks"),"0");
+    await click("undo");
+    assert.equal(await page.textContent("#ps-marks"),"1");
+    await page.click(".ps-chapters summary");
     const untouched = await page.waitForSelector(".sheet:nth-child(2) canvas[data-painted]");
     await click("turn");
     assert(await untouched.evaluate(el => el.isConnected), "unmodified thumbnail redrawn");

@@ -1,13 +1,13 @@
 import {maxBytes} from "./engine.mjs";
 
 // A bounded UTF-8 directory followed by raw PDFs. Blob slices avoid base64 copies.
-const headerLimit = 128 * 1024;
+const headerLimit = 512 * 1024;
 export function saveProject(plan, sources, scope, layout) {
   const ids = plan.sourceIds;
   const files = ids.map(id => sources[id].file);
   const header = new TextEncoder().encode(JSON.stringify({
     format:"pdf-studio/1", scope, layout, selection:plan.selection,
-    pages:plan.pages.map(({source,index,angle})=>({source:ids.indexOf(source),index,angle})),
+    pages:plan.pages.map(({source,index,angle,chapter})=>({source:ids.indexOf(source),index,angle,chapter})),
     inputs:files.map(({name,size})=>({name,size}))
   }));
   if (header.length > headerLimit) throw new Error("limit");

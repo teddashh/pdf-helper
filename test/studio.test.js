@@ -314,3 +314,30 @@ test("export remaps nested outline entries and drops omitted titles with cyclic 
   assert.equal(child.lookup(key("Dest")).get(0),out.getPage(0).ref);
   assert.equal(child.lookup(key("Parent")),first);
 });
+
+test("chapter bookmarks follow pages through moves, undo, project save and PDF export", async () => {
+  const {PagePlan} = await plan();
+  const {saveProject,readProject} = await import("../public/studio/project.mjs");
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const doc = await PDFDocument.create();
+  doc.addPage(); doc.addPage();
+  const file = new File([await doc.save()],"chapters.pdf");
+  const p = new PagePlan();
+  p.add([2]);
+  p.chapter("  第一章  ");
+  p.move(2);
+  p.chapter("");
+  p.history(-1);
+  assert.equal(p.pages[1].chapter,"第一章");
+  const {manifest} = await readProject(saveProject(p,[{file}],"all","pages"));
+  const restored = PagePlan.restore(manifest,[2]);
+  assert.equal(restored.pages[1].chapter,"第一章");
+  const out = await PDFDocument.load(await assemble([{file}],restored.pages));
+  const mark = out.catalog.lookup(PDFName.of("Outlines")).lookup(PDFName.of("First"));
+  assert.equal(mark.lookup(PDFName.of("Title")).decodeText(),"第一章");
+  assert.equal(mark.lookup(PDFName.of("Dest")).get(0),out.getPage(1).ref);
+  assert.throws(()=>p.chapter("x".repeat(121)));
+  manifest.pages[0].chapter = {};
+  assert.throws(()=>PagePlan.restore(manifest,[2]));
+});
