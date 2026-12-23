@@ -632,7 +632,10 @@ async function mount() {
         if (!signal.aborted) canvas.dataset.painted = "yes";
       }));
     } catch {
-      if (!signal.aborted) stage.textContent = ui("Preview failed","無法預覽");
+      if (!signal.aborted) {
+        zoom.abort();
+        stage.textContent = ui("Preview failed","無法預覽");
+      }
     }
   }
   get("preview").onclick = () => inspect(plan.selection[0]);

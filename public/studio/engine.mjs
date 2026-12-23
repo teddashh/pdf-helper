@@ -46,21 +46,22 @@ export async function openSource(file, signal) {
 
 export async function drawPage(sources, item, canvas, edge, signal, print = false) {
   const page = await abortable(sources[item.source].pdf.getPage(item.index + 1), signal);
-  signal.throwIfAborted();
-  const rotation = (page.rotate + item.angle) % 360;
-  const box = page.getViewport({scale:1, rotation});
-  const longest = Math.max(box.width, box.height);
-  if (!Number.isFinite(longest) || longest < 1) throw new Error("page");
-  const viewport = page.getViewport({scale:edge / longest, rotation});
-  canvas.width = Math.max(1, Math.round(viewport.width));
-  canvas.height = Math.max(1, Math.round(viewport.height));
-  const paint = page.render({canvas, viewport,...(print ? {annotationMode:0} : {})});
-  const cancel = () => paint.cancel();
-  signal.addEventListener("abort", cancel, {once:true});
+  let cancel;
   try {
-    await paint.promise;
+    signal.throwIfAborted();
+    const rotation = (page.rotate + item.angle) % 360;
+    const box = page.getViewport({scale:1, rotation});
+    const longest = Math.max(box.width, box.height);
+    if (!Number.isFinite(longest) || longest < 1) throw new Error("page");
+    const viewport = page.getViewport({scale:edge / longest, rotation});
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    const paint = page.render({canvas, viewport,...(print ? {annotationMode:0} : {})});
+    cancel = () => paint.cancel();
+    signal.addEventListener("abort", cancel, {once:true});
+    await abortable(paint.promise,signal);
   } finally {
-    signal.removeEventListener("abort", cancel);
+    if (cancel) signal.removeEventListener("abort", cancel);
     page.cleanup();
   }
 }

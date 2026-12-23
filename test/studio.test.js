@@ -365,3 +365,28 @@ test("handout and booklet plans cover each leaf once on bounded physical sheets"
     assert(page.node.Contents());
   }
 });
+
+test("preview releases page resources on bad geometry, render failure and stalled cancellation", async () => {
+  const {drawPage} = await import("../public/studio/engine.mjs");
+  let cleanups = 0, cancels = 0;
+  const page = {
+    rotate:0,
+    cleanup() { cleanups++; },
+    getViewport:()=>({width:NaN,height:100}),
+    render:()=>{ throw new Error("render failed"); },
+  };
+  const controller = new AbortController();
+  const paint = ()=>drawPage([{pdf:{getPage:async()=>page}}],{source:0,index:0,angle:0},{},420,controller.signal);
+  await assert.rejects(paint(),/page/);
+  assert.equal(cleanups,1);
+  page.getViewport = ()=>({width:100,height:100});
+  await assert.rejects(paint(),/render failed/);
+  assert.equal(cleanups,2);
+  page.render = ()=>({promise:new Promise(()=>{}),cancel(){ cancels++; }});
+  const painting = paint();
+  await new Promise(resolve=>setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(painting,{name:"AbortError"});
+  assert.equal(cancels,1);
+  assert.equal(cleanups,3);
+});
