@@ -56,6 +56,27 @@
   let opening;
   let imageUpload;
   let cancelDrag;
+  const past = [];
+  const future = [];
+
+  function updateHistory() {
+    $("ed-undo").toggleAttribute("disabled",!past.length);
+    $("ed-redo").toggleAttribute("disabled",!future.length);
+  }
+
+  function remember(before) {
+    past.push(before);
+    if (past.length > 50) past.shift();
+    future.length = 0;
+    updateHistory();
+  }
+
+  function step(redo) {
+    const from = redo ? future : past;
+    if (!from.length || cancelDrag) return;
+    (redo ? past : future).push(snapshot());
+    restore(from.pop());
+  }
 
   function invalidate() {
     cancelDrag?.();
@@ -165,6 +186,7 @@
       jobId = done.id;
       layout = nextLayout;
       items = [];
+      past.length = future.length = 0;
       forgetImages();
       at = 0;
       zoom = 3;
@@ -282,7 +304,18 @@
       box.style.fontSize = item.size * s + "px";
       box.style.color = item.colour;
       box.spellcheck = false;
-      box.addEventListener("input", () => (item.text = box.value));
+      // Native textarea undo handles individual keystrokes. Keep one document
+      // edit per subsequent focus session, grouped with creation on first focus.
+      let editing = false;
+      let revisited = false;
+      box.addEventListener("blur", () => { editing = false; revisited = true; });
+      box.addEventListener("input", () => {
+        if (!editing && (revisited || !past.length || past.at(-1).items.some(row=>row.id===item.id) || future.length)) {
+          remember(snapshot());
+        }
+        editing = true;
+        item.text = box.value;
+      });
       // Typing must not be read as dragging the box around.
       box.addEventListener("pointerdown", (e) => e.stopPropagation());
       node.appendChild(box);
@@ -306,6 +339,7 @@
   }
 
   function draw() {
+    updateHistory();
     const sheet = page();
     const s = scale();
     const stage = $("ed-stage");
@@ -416,6 +450,7 @@
   }
 
   function replaceSpan(index) {
+    remember(snapshot());
     const span = page().text[index];
     const erased = add({
       type: "erase", page: page().number,
@@ -546,6 +581,8 @@
           remove(item);
         }
       }
+      const prior = before.items.find(row=>row.id===item.id);
+      if (items.includes(item) && (!prior || Object.keys(prior).some(k=>prior[k]!==item[k]))) remember(before);
       if (kind === "draw" && mode !== "select") mode = "select";
       draw();
       if (item.type === "text" && items.includes(item)) {
@@ -606,6 +643,7 @@
     layout = null;
     jobId = null;
     items = [];
+    past.length = future.length = 0;
     forgetImages();
     selected = null;
     mode = "select";
@@ -715,9 +753,11 @@
       zoom = Math.max(0, zoom - 1);
       draw();
     });
+    $("ed-undo").onclick = () => step(false);
+    $("ed-redo").onclick = () => step(true);
     $("ed-delete").addEventListener("click", () => {
       const item = find(selected);
-      if (item) remove(item);
+      if (item) { remember(snapshot()); remove(item); }
       draw();
     });
     $("ed-close").addEventListener("click", reset);
@@ -730,10 +770,13 @@
         return;
       }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-      if ((e.key === "Delete" || e.key === "Backspace") && selected != null && !typing) {
+      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        step(e.shiftKey);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selected != null && !typing) {
         e.preventDefault();
         const item = find(selected);
-        if (item) remove(item);
+        if (item) { remember(snapshot()); remove(item); }
         draw();
       } else if (e.key === "Escape") {
         selected = null;
