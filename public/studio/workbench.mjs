@@ -504,7 +504,7 @@ async function mount() {
       }
       let manifest;
       if (project) {
-        const saved = await readProject(incoming[0]);
+        const saved = await abortable(readProject(incoming[0]),signal);
         manifest = saved.manifest;
         if (![...root.querySelectorAll("#ps-layout option")].some(o=>o.getAttribute("value") === manifest.layout)) throw new Error("project");
         incoming = saved.files;

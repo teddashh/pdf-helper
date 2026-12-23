@@ -15,6 +15,21 @@ async function checkStudio() {
   assert(addr && typeof addr !== "string");
   const browser = await chromium.launch();
   try {
+    // A first visit can stall before PDF.js has even created a worker.
+    if (!process.env.STUDIO_URL) {
+      const cold = await browser.newPage({locale:"en-US"});
+      try {
+        const pendingReader = cold.waitForRequest("**/vendor/pdf.min.mjs");
+        await cold.route("**/vendor/pdf.min.mjs", () => {});
+        await cold.goto("http://127.0.0.1:"+addr.port+"/apps/pdf",{waitUntil:"domcontentloaded"});
+        await pendingReader;
+        await cold.click("#ps-cancel");
+        await cold.waitForSelector("#ps-add:enabled", {timeout:3000});
+        assert.equal(await cold.textContent("#ps-status"),"Cancelled");
+      } finally {
+        await cold.close();
+      }
+    }
     const page = await browser.newPage({acceptDownloads:true, locale:"en-US"});
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));

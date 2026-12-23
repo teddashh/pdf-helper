@@ -18,7 +18,8 @@ export async function abortable(promise, signal) {
 
 export async function openSource(file, signal) {
   if (!file.size || file.size > maxBytes) throw new RangeError("limit");
-  const reader = await import(asset("pdf.min.mjs"));
+  signal.throwIfAborted();
+  const reader = await abortable(import(asset("pdf.min.mjs")),signal);
   reader.GlobalWorkerOptions.workerSrc = asset("pdf.worker.min.mjs");
   const data = new Uint8Array(await abortable(file.arrayBuffer(),signal));
   signal.throwIfAborted();
@@ -36,7 +37,7 @@ export async function openSource(file, signal) {
     signal.throwIfAborted();
     return {file, pdf};
   } catch (e) {
-    if (!signal.aborted) await task.destroy();
+    if (!signal.aborted) await abortable(task.destroy(),signal);
     throw e;
   } finally {
     signal.removeEventListener("abort", stop);
