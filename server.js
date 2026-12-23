@@ -51,7 +51,7 @@ function start(port = 3000, directory = process.env.PDF_DATA_DIR || path.join(os
   function sweep() {
     try {
       queue.sweep();
-      uploads.sweep();
+      uploads.sweep(Date.now(), queue.activeInputs());
     } catch (error) {
       console.error("Cleanup failed", error.code);
     }

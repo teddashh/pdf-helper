@@ -110,3 +110,30 @@ test("explicit removal distinguishes already gone files from a filesystem failur
   assert.equal(store.remove("a",id),true);
   assert.equal(store.remove("a",id),false);
 });
+
+test("expiry respects queued, running and cancelling input leases scoped by owner", async t=>{
+  const store = new UploadStore({directory:temp(t),ttlMs:1000});
+  const binary = () => store.put(request.owner,pdf,"input.pdf").id;
+  const active = binary(), waiting = binary(), unused = binary();
+  const completion = Promise.withResolvers();
+  const q = queue(t,()=>completion.promise);
+  const submit = id=>q.submit({...request,params:{uploadIds:[id]}});
+  const first = submit(active), next = submit(waiting);
+  const sweep = ()=>store.sweep(Date.now()+5000,q.activeInputs());
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(first.status,"running");
+  assert.equal(next.status,"queued");
+  const other = q.submit({...request,owner:"other",params:{uploadIds:[unused]}});
+  assert.equal(sweep(),1);
+  assert.throws(()=>store.get(request.owner,unused),{statusCode:404});
+  assert.equal(store.get(request.owner,waiting).id,waiting);
+  q.cancel(other.id,"other");
+  q.cancel(next.id,request.owner);
+  q.cancel(first.id,request.owner);
+  assert.equal(sweep(),1);
+  assert.equal(store.get(request.owner,active).id,active);
+  completion.resolve({});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(sweep(),1);
+  assert.equal(sweep(),0);
+});
