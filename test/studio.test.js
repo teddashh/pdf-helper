@@ -256,3 +256,32 @@ test("text search reuses bounded text by PDF and source page, never across files
   await read(long,0);
   assert.equal(reads,4);
 });
+
+test("reordered links follow retained destinations, including named destinations and duplicates", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName,PDFString} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const doc = await PDFDocument.create();
+  const cover = doc.addPage();
+  const target = doc.addPage();
+  const ctx = doc.context;
+  const name = PDFString.of("chapter");
+  doc.catalog.set(PDFName.of("Names"),ctx.obj({Dests:{Kids:[{Names:[name,{D:[target.ref,"Fit"]}]}]}}));
+  for (const link of [{Dest:[target.ref,"XYZ",0,120,null]},{A:{S:"GoTo",D:name}},
+    {A:{S:"URI",URI:PDFString.of("https://example.org/"),Next:{S:"Launch"}}},{A:{S:"JavaScript"}}]) {
+    cover.node.addAnnot(ctx.register(ctx.obj({Type:"Annot",Subtype:"Link",Rect:[0,0,30,40],...link})));
+  }
+  const file = new File([await doc.save()],"links.pdf");
+  const exportPages = async order=>PDFDocument.load(await assemble([{file}],order.map(index=>({source:0,index,angle:0}))));
+  const out = await exportPages([1,0,1,0]);
+  for (const where of [1,3]) {
+    const notes = out.getPage(where).node.Annots();
+    assert.equal(notes.size(),3);
+    for (const n of [0,1]) {
+      const dest = notes.lookup(n).lookup(PDFName.of("Dest"));
+      assert.equal(dest.get(0),out.getPage(0).ref);
+      assert.equal(dest.get(1),PDFName.of(n===0 ? "XYZ" : "Fit"));
+    }
+    assert.equal(notes.lookup(2).lookup(PDFName.of("A")).has(PDFName.of("Next")),false);
+  }
+  assert.equal((await exportPages([0])).getPage(0).node.Annots().size(),1);
+});
