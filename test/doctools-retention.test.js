@@ -137,3 +137,13 @@ test("expiry respects queued, running and cancelling input leases scoped by owne
   assert.equal(sweep(),1);
   assert.equal(sweep(),0);
 });
+
+test("upload handles never coerce nested arrays or objects to a filename", t=>{
+  const store = new UploadStore({directory:temp(t)});
+  const {id} = store.put("a",pdf,"a.pdf");
+  for (const value of [[id],[[id]],{toString:id}]) {
+    assert.throws(()=>store.get("a",value),{statusCode:404});
+    assert.equal(store.remove("a",value),false);
+  }
+  assert.equal(store.get("a",id).id,id);
+});
