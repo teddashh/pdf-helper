@@ -89,3 +89,18 @@ test("stage is scoped to the account, output manifest and actual PDF size", asyn
   assert.equal(response.status, 200);
   assert.equal((await response.json()).bytes, 1024);
 });
+
+test("unexpected store and queue errors never expose the local path or a stack", async t => {
+  const {api, uploads, queue} = await fixture(t);
+  function unavailable() {
+    throw Object.assign(new Error("read failed at /host/private/jobs"), {code:"EIO"});
+  }
+  t.mock.method(uploads, "get", unavailable);
+  t.mock.method(uploads, "remove", unavailable);
+  t.mock.method(queue, "list", unavailable);
+  for (const [url, method] of [["/uploads/file","GET"],["/uploads/file","DELETE"],["/jobs","GET"]]) {
+    const response = await api(url, method);
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), {error:"request failed"});
+  }
+});
