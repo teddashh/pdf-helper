@@ -159,6 +159,10 @@ async function checkStudio() {
     await click("export");
     const sheets = await PDFDocument.load(fs.readFileSync(await (await handout).path()));
     assert.equal(sheets.getPageCount(),2);
+    // A printed sheet cannot reopen as an editable project.
+    page.once("dialog",dialog=>dialog.dismiss());
+    await click("reset");
+    assert.equal(await tiles.count(),12,"print must not discard unsaved work");
     await page.selectOption("#ps-layout","pages");
     page.once("dialog",dialog=>dialog.accept());
     const saved = page.waitForEvent("download");
@@ -169,6 +173,11 @@ async function checkStudio() {
     await page.setInputFiles("#ps-project",{name:"layout.pdfstudio",mimeType:"application/octet-stream",buffer:fs.readFileSync(await project.path())});
     await tiles.nth(11).waitFor();
     assert.equal(await page.locator(".sheet.chosen").count(),6);
+    await page.selectOption("#ps-layout","legal-4");
+    page.once("dialog",dialog=>dialog.dismiss());
+    await click("reset");
+    assert.equal(await tiles.count(),12,"layout-only changes must be protected");
+    await page.selectOption("#ps-layout","pages");
     await page.setInputFiles("#ps-project",{name:"broken.pdfstudio",mimeType:"application/octet-stream",buffer:Buffer.from("invalid")});
     await page.waitForSelector("#ps-status.error");
     assert.equal(await tiles.count(),12);

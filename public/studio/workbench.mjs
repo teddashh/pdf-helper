@@ -113,6 +113,10 @@ async function mount() {
   let sample = false;
   let busy = false;
   let dirty = false;
+  let savedProject;
+  // Compare only when leaving. Selection and sheet settings are also saved.
+  const snapshot = () => JSON.stringify([plan.pages,plan.selection,get("scope").value,get("layout").value]);
+  const changed = () => savedProject === undefined ? dirty : savedProject !== snapshot();
   let anchor = 0;
   let reading;
   let zoom;
@@ -457,6 +461,7 @@ async function mount() {
     get("pairs").replaceChildren();
     plan = new PagePlan();
     sample = dirty = false;
+    savedProject = undefined;
     backs.checked = false;
     range.value = "";
     get("scope").value = "all";
@@ -466,7 +471,7 @@ async function mount() {
   async function load(incoming, url = null, filename = "", demo = false) {
     if (busy) return notice(ui("Finish the current operation before adding files.","請等目前操作完成再加入檔案。"),true);
     const project = incoming.length === 1 && /\.pdfstudio$/i.test(incoming[0].name);
-    if (project && dirty && !confirm(ui("Replace the current layout and its history?","取代目前的排版與復原紀錄？"))) return;
+    if (project && changed() && !confirm(ui("Replace the current layout and its history?","取代目前的排版與復原紀錄？"))) return;
     busy = true;
     reading = new AbortController();
     const {signal} = reading;
@@ -527,6 +532,7 @@ async function mount() {
         plan = restored;
         get("scope").value = manifest.scope;
         get("layout").value = manifest.layout;
+        savedProject = snapshot();
       } else plan.add(counts);
       sources.push(...additions);
       sample = demo;
@@ -555,6 +561,7 @@ async function mount() {
       "專案包含使用中的完整原始 PDF，包含從排版移除的頁面。請妥善保管。儲存專案？"))) return;
     try {
       download(saveProject(plan,sources,get("scope").value,get("layout").value),"layout.pdfstudio");
+      savedProject = snapshot();
       dirty = false;
     } catch (error) { explain(error); }
   };
@@ -565,7 +572,7 @@ async function mount() {
   };
   get("cancel").onclick = () => reading?.abort();
   get("reset").onclick = () => {
-    if (dirty && !confirm(ui("Clear this layout and its undo history?","清空工作台與復原紀錄？"))) return;
+    if (changed() && !confirm(ui("Clear this layout and its undo history?","清空工作台與復原紀錄？"))) return;
     discard();
     render();
   };
@@ -679,7 +686,7 @@ async function mount() {
     catalogue.then(data => {
       if (!data) return;
       const button = get("send");
-      window.DocResults.wire(data, {button, compose, leave() { dirty = false; }});
+      window.DocResults.wire(data, {button, compose, leave() { savedProject = undefined; dirty = false; }});
       button.hidden = false;
     });
   }
@@ -694,7 +701,7 @@ async function mount() {
     let failure;
     try {
       download(await compose(controller.signal),layouts.value === "pages" ? "studio.pdf" : /-[0-9]$/.test(layouts.value) ? "handout.pdf" : "booklet.pdf");
-      if (!selection) dirty = false;
+      if (!selection && layouts.value === "pages") dirty = false;
     } catch (error) { failure = error; }
     finally {
       clearTimeout(timer);
@@ -705,7 +712,7 @@ async function mount() {
     }
   };
   window.addEventListener("beforeunload", e => {
-    if (!sample && dirty) { e.preventDefault(); e.returnValue = true; }
+    if (!sample && changed()) { e.preventDefault(); e.returnValue = true; }
   });
 }
 mount().catch(() => {
