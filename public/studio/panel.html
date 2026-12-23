@@ -4,6 +4,9 @@
   </div>
   <div class="ps-open"><input id="ps-files" type="file" accept="application/pdf,.pdf" multiple hidden>
     <button class="btn" id="ps-add" data-icon="add"><span data-zh="加入 PDF">Add PDFs</span></button>
+    <input id="ps-project" type="file" accept=".pdfstudio" hidden>
+    <button id="ps-open" data-zh="開啟專案">Open project</button>
+    <button id="ps-save" data-zh="儲存專案">Save project</button>
     <button id="ps-reset" data-zh="清空">Clear</button>
   </div>
 </div>
@@ -44,6 +47,16 @@
     <button id="ps-audit"><span data-zh="檢查空白與重複頁">Check blanks &amp; duplicates</span></button>
     <button id="ps-stop" hidden data-zh="停止檢查">Stop</button>
   </div>
+  <details class="ps-chapters">
+    <summary><span data-zh="章節書籤">Chapter bookmarks</span> <b id="ps-marks"></b></summary>
+    <p data-zh="選取單頁並命名。章節與原有書籤會保留在原尺寸 PDF 中。">Name a single selected page. Original-size PDFs include your chapters and existing bookmarks.</p>
+    <div class="ps-tools">
+      <input id="ps-chapter" class="input" maxlength="120" autocomplete="off">
+      <button id="ps-mark" class="btn" data-zh="設定章節">Set chapter</button>
+      <button id="ps-unmark" data-zh="移除章節">Remove chapter</button>
+    </div>
+    <div id="ps-index"></div>
+  </details>
   <section id="ps-proof" hidden>
     <p id="ps-proof-hint"></p>
     <div id="ps-proof-list"></div>
@@ -52,7 +65,8 @@
   </section>
   <section id="ps-spreads" hidden>
     <strong id="ps-sheets"></strong>
-    <span data-zh="雙面列印，沿短邊翻頁。小冊僅保留頁面內容，不含註解。">Print duplex, flip on the short edge. Booklets omit annotations.</span>
+    <span id="ps-binding" data-zh="雙面列印，沿短邊翻頁。小冊僅保留頁面內容，不含註解。">Print duplex, flip on the short edge. Booklets omit annotations.</span>
+    <span id="ps-handout" data-zh="講義依閱讀順序排列，輸出不含註解。">Handouts follow reading order and omit annotations.</span>
     <div id="ps-pairs"></div>
   </section>
   <div class="ps-bottom">
@@ -67,17 +81,14 @@
     </select>
     <select id="ps-layout" class="input">
       <option value="pages" data-zh="原頁面尺寸">Original size</option>
-      <option value="a4-left" data-zh="A4 小冊 · 左裝訂">A4 booklet · left</option>
-      <option value="a4-right" data-zh="A4 小冊 · 右裝訂">A4 booklet · right</option>
-      <option value="letter-left" data-zh="Letter 小冊 · 左裝訂">Letter booklet · left</option>
-      <option value="letter-right" data-zh="Letter 小冊 · 右裝訂">Letter booklet · right</option>
     </select>
     <button class="btn" id="ps-export" data-icon="export"><span data-zh="下載 PDF">Download PDF</span></button>
   </div>
 </div>
 <div class="ps-help">
   <span data-zh="加入檔案會取代範例。按 Shift 連選，或按縮圖左上角逐頁勾選。">Adding files replaces the sample. Shift-click a range or use the corner checkboxes.</span>
-  <details><summary data-zh="輸出說明">File details</summary><p data-zh="最多 12 份 PDF，合計 60 MiB、500 頁。輸出保留頁面內容，書籤、內部連結、數位簽章可能失效。請用專用工具處理密碼與表單。">Up to 12 PDFs, 60 MiB and 500 pages total. Export creates a new document from page content. Bookmarks, internal links and digital signatures may be lost. Use dedicated tools for encrypted PDFs and forms.</p></details>
+  <details><summary data-zh="鍵盤操作">Keyboard</summary><p data-zh="縮圖上按方向鍵、Home、End 移動，按住 Shift 延伸選取。Delete 移除選頁，Ctrl 或 ⌘ 搭配 Z 復原，加上 Shift 重做。">On a thumbnail, move with the arrows, Home or End. Hold Shift to extend the range. Delete removes selected pages. Ctrl or ⌘ with Z undoes an edit. Add Shift to redo.</p></details>
+  <details><summary data-zh="輸出說明">File details</summary><p data-zh="最多 12 份 PDF，合計 60 MiB、500 頁。原尺寸輸出會重建指向保留頁的書籤與內部連結。小冊與講義省略書籤、連結及註解。輸出會使簽章失效。密碼與表單請先用專用工具處理。專案含完整來源 PDF，分享前請確認內容。">Up to 12 PDFs, 60 MiB and 500 pages total. Original size rebuilds bookmarks and internal links to retained pages. Booklets and handouts omit navigation and annotations. Signatures become invalid. Use dedicated tools for encrypted PDFs and forms. Projects include full source PDFs. Check before sharing.</p></details>
 </div>
 <dialog id="ps-view">
   <div class="ps-tools">

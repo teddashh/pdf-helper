@@ -21,10 +21,11 @@ interface Window {
     watchJobs(render: (job: object) => string, include?: (job: {tool: string}) => boolean): () => Promise<void>
     wireUploads(consume: (files: File[], id: string, signal: AbortSignal) => Promise<void>, ready: () => boolean): {
       enqueue(files: File[], id?: string): Promise<void>
+      submit(payload: object, refreshJobs: () => Promise<void>): Promise<void>
       update(): void
       reset(): void
     }
     files(job: object, escape: (value: string) => string): string
-    wire(catalogue: object, studio?: { button: HTMLButtonElement, compose(): Promise<Blob>, leave(): void }): void
+    wire(catalogue: object, studio?: { button: HTMLButtonElement, compose(signal: AbortSignal): Promise<Blob>, leave(): void }): void
   }
 }

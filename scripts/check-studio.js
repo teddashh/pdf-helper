@@ -15,6 +15,21 @@ async function checkStudio() {
   assert(addr && typeof addr !== "string");
   const browser = await chromium.launch();
   try {
+    // A first visit can stall before PDF.js has even created a worker.
+    if (!process.env.STUDIO_URL) {
+      const cold = await browser.newPage({locale:"en-US"});
+      try {
+        const pendingReader = cold.waitForRequest("**/vendor/pdf.min.mjs");
+        await cold.route("**/vendor/pdf.min.mjs", () => {});
+        await cold.goto("http://127.0.0.1:"+addr.port+"/apps/pdf",{waitUntil:"domcontentloaded"});
+        await pendingReader;
+        await cold.click("#ps-cancel");
+        await cold.waitForSelector("#ps-add:enabled", {timeout:3000});
+        assert.equal(await cold.textContent("#ps-status"),"Cancelled");
+      } finally {
+        await cold.close();
+      }
+    }
     const page = await browser.newPage({acceptDownloads:true, locale:"en-US"});
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
@@ -25,6 +40,37 @@ async function checkStudio() {
     await page.waitForSelector(".sheet canvas[data-painted]");
     assert.equal(await tiles.count(), 6);
     const click = key => page.click("#ps-"+key);
+    const firstThumb = page.locator(".ps-thumb").first();
+    await firstThumb.focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.evaluate(()=>globalThis.document.activeElement.parentElement.dataset.index),"1");
+    await page.keyboard.press("Shift+End");
+    assert.equal(await page.locator(".sheet.chosen").count(),5);
+    await page.keyboard.press("Home");
+    assert.equal(await page.locator(".sheet.chosen").count(),1);
+    assert.equal(await page.evaluate(()=>globalThis.document.activeElement.parentElement.dataset.index),"0");
+    // Cancel before the worker completes. No file or upload may outlive cancellation.
+    const wasCancelled = await page.evaluate(() => {
+      const doc = globalThis.document;
+      doc.getElementById("ps-export").click();
+      const stop = doc.getElementById("ps-cancel");
+      if (stop.hidden) return false;
+      stop.click();
+      return true;
+    });
+    assert(wasCancelled,"export must be cancellable");
+    await page.waitForFunction(()=>globalThis.document.getElementById("ps-status").textContent==="Cancelled");
+    assert.equal(await tiles.count(),6);
+    await page.click(".ps-chapters summary");
+    await page.fill("#ps-chapter","Field notes");
+    await page.press("#ps-chapter","Enter");
+    assert.equal(await page.textContent("#ps-index button"),"1 · Field notes");
+    await page.click("#ps-index button");
+    await click("unmark");
+    assert.equal(await page.textContent("#ps-marks"),"0");
+    await click("undo");
+    assert.equal(await page.textContent("#ps-marks"),"1");
+    await page.click(".ps-chapters summary");
     const untouched = await page.waitForSelector(".sheet:nth-child(2) canvas[data-painted]");
     await click("turn");
     assert(await untouched.evaluate(el => el.isConnected), "unmodified thumbnail redrawn");
@@ -103,7 +149,38 @@ async function checkStudio() {
     const booklet = await PDFDocument.load(fs.readFileSync(await (await imposition).path()));
     assert.equal(booklet.getPageCount(),6);
     assert.equal(booklet.getPage(0).getWidth(),792);
+    await page.selectOption("#ps-layout","a4-9");
+    assert.equal(await page.locator("#ps-pairs button").count(),2);
+    await page.click("#ps-pairs button:last-child");
+    await page.waitForFunction(()=>globalThis.document.querySelectorAll(".ps-paper canvas[data-painted]").length===3);
+    assert.equal(await page.locator(".ps-paper span").count(),6);
+    await page.keyboard.press("Escape");
+    const handout = page.waitForEvent("download");
+    await click("export");
+    const sheets = await PDFDocument.load(fs.readFileSync(await (await handout).path()));
+    assert.equal(sheets.getPageCount(),2);
+    // A printed sheet cannot reopen as an editable project.
+    page.once("dialog",dialog=>dialog.dismiss());
+    await click("reset");
+    assert.equal(await tiles.count(),12,"print must not discard unsaved work");
     await page.selectOption("#ps-layout","pages");
+    page.once("dialog",dialog=>dialog.accept());
+    const saved = page.waitForEvent("download");
+    await click("save");
+    const project = await saved;
+    assert.equal(project.suggestedFilename(),"layout.pdfstudio");
+    await click("reset");
+    await page.setInputFiles("#ps-project",{name:"layout.pdfstudio",mimeType:"application/octet-stream",buffer:fs.readFileSync(await project.path())});
+    await tiles.nth(11).waitFor();
+    assert.equal(await page.locator(".sheet.chosen").count(),6);
+    await page.selectOption("#ps-layout","legal-4");
+    page.once("dialog",dialog=>dialog.dismiss());
+    await click("reset");
+    assert.equal(await tiles.count(),12,"layout-only changes must be protected");
+    await page.selectOption("#ps-layout","pages");
+    await page.setInputFiles("#ps-project",{name:"broken.pdfstudio",mimeType:"application/octet-stream",buffer:Buffer.from("invalid")});
+    await page.waitForSelector("#ps-status.error");
+    assert.equal(await tiles.count(),12);
     if (!process.env.STUDIO_URL) {
       // Force only the action timeout to fire, keeping the real page clock.
       await page.evaluate(() => {

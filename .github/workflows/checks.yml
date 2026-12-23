@@ -33,5 +33,6 @@ jobs:
       - run: npm test
       - run: npm run smoke
       - run: node scripts/check-chain.js
+      - run: node scripts/check-editor.js
       - run: node scripts/check-studio.js
       - run: npm run site:check

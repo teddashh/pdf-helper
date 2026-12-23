@@ -178,3 +178,215 @@ test("internal links cannot carry excluded appendix objects into exports", async
     }
   }
 });
+
+test("editable projects retain only referenced inputs and reject corrupt page maps", async () => {
+  const {PagePlan} = await plan();
+  const {saveProject, readProject} = await import("../public/studio/project.mjs");
+  const sources = ["omitted","書"].map(n => ({file:new File(["%PDF-"+n],n+".pdf")}));
+  const p = new PagePlan();
+  p.add([1,2]);
+  p.edit("delete");
+  p.edit("copy");
+  p.edit("turn");
+  const blob = saveProject(p,sources,"selection","letter-right");
+  const {files,manifest} = await readProject(blob);
+  assert.equal(files.length,1);
+  assert.equal(files[0].name,"書.pdf");
+  assert.equal(await files[0].text(),"%PDF-書");
+  assert.equal(manifest.layout,"letter-right");
+  assert.equal(manifest.scope,"selection");
+  const restored = PagePlan.restore(manifest,[2]);
+  assert.deepEqual(restored.selection,p.selection);
+  assert.deepEqual(restored.pages,p.pages.map(row=>({...row,source:0})));
+  assert.equal(restored.canUndo,false);
+  restored.add([1]);
+  assert.equal(restored.pages.at(-1).source,1);
+  await assert.rejects(readProject(blob.slice(0,-1)),/project/);
+  await assert.rejects(readProject(new Blob([blob,"x"])),/project/);
+  for (const bad of [{angle:45},{source:-1},{index:2},{index:"1"}]) {
+    assert.throws(()=>PagePlan.restore({...manifest,pages:[{...manifest.pages[0],...bad}],selection:[0]},[2]),/project/);
+  }
+  assert.throws(()=>PagePlan.restore({...manifest,selection:[-1]},[2]));
+});
+
+test("only undo and live pages reserve capacity after branching off a redo", async () => {
+  const {PagePlan} = await plan();
+  const p = new PagePlan();
+  p.add([1]);
+  p.add([1]);
+  p.history(-1);
+  assert.deepEqual([...p.retainedSources(false)],[0]);
+  assert.deepEqual([...p.retainedSources(true)].sort(),[0,1]);
+  p.add([1]);
+  assert.deepEqual([...p.retainedSources(true)].sort(),[0,2]);
+  p.edit("delete");
+  assert(p.retainedSources(true).has(2));
+  for(let i=0;i<50;i++) p.edit("turn");
+  assert.deepEqual([...p.retainedSources(true)],[0]);
+});
+
+test("stopping review frees the UI even when the current page read stalls", async () => {
+  const {findPages} = await import("../public/studio/review.mjs");
+  const controller = new AbortController();
+  const wait = Promise.withResolvers();
+  const running = findPages([1,2],()=>wait.promise,controller.signal,"query");
+  controller.abort();
+  const result = await Promise.race([running.catch(e=>e.name),new Promise(done=>setTimeout(()=>done("blocked"),50))]);
+  wait.resolve({text:"query"});
+  assert.equal(result,"AbortError");
+});
+
+test("text search reuses bounded text by PDF and source page, never across files", async () => {
+  const {inspectPage} = await import("../public/studio/review.mjs");
+  let reads = 0;
+  const make = str=>({pdf:{getPage:async()=>({
+    getTextContent:async()=>{ reads++;return {items:[{str}]}; },cleanup(){}
+  })}});
+  const item = {source:0,index:0,angle:0};
+  const signal = new AbortController().signal;
+  const a = make("coast");
+  const b = make("harbour");
+  const long = make("L".repeat(100000));
+  const read = async (file,angle)=> (await inspectPage([file],{...item,angle},signal,true)).text;
+  assert.equal(await read(a,90),"coast");
+  assert.equal(await read(a,0),"coast");
+  assert.equal(await read(b,0),"harbour");
+  assert.equal(reads,2);
+  await read(long,0);
+  await read(long,0);
+  assert.equal(reads,4);
+});
+
+test("reordered links follow retained destinations, including named destinations and duplicates", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName,PDFString} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const doc = await PDFDocument.create();
+  const cover = doc.addPage();
+  const target = doc.addPage();
+  const ctx = doc.context;
+  const name = PDFString.of("chapter");
+  doc.catalog.set(PDFName.of("Names"),ctx.obj({Dests:{Kids:[{Names:[name,{D:[target.ref,"Fit"]}]}]}}));
+  for (const link of [{Dest:[target.ref,"XYZ",0,120,null]},{A:{S:"GoTo",D:name}},
+    {A:{S:"URI",URI:PDFString.of("https://example.org/"),Next:{S:"Launch"}}},{A:{S:"JavaScript"}}]) {
+    cover.node.addAnnot(ctx.register(ctx.obj({Type:"Annot",Subtype:"Link",Rect:[0,0,30,40],...link})));
+  }
+  const file = new File([await doc.save()],"links.pdf");
+  const exportPages = async order=>PDFDocument.load(await assemble([{file}],order.map(index=>({source:0,index,angle:0}))));
+  const out = await exportPages([1,0,1,0]);
+  for (const where of [1,3]) {
+    const notes = out.getPage(where).node.Annots();
+    assert.equal(notes.size(),3);
+    for (const n of [0,1]) {
+      const dest = notes.lookup(n).lookup(PDFName.of("Dest"));
+      assert.equal(dest.get(0),out.getPage(0).ref);
+      assert.equal(dest.get(1),PDFName.of(n===0 ? "XYZ" : "Fit"));
+    }
+    assert.equal(notes.lookup(2).lookup(PDFName.of("A")).has(PDFName.of("Next")),false);
+  }
+  assert.equal((await exportPages([0])).getPage(0).node.Annots().size(),1);
+});
+
+test("export remaps nested outline entries and drops omitted titles with cyclic siblings", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName,PDFHexString} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const input = await PDFDocument.create();
+  const ctx = input.context;
+  const pages = [input.addPage(),input.addPage(),input.addPage()];
+  const key = PDFName.of;
+  const entry = (title,index)=>ctx.register(ctx.obj({Title:PDFHexString.fromText(title),Dest:[pages[index].ref,"Fit"]}));
+  const root = entry("目錄",0);
+  const hidden = entry("Excluded",1);
+  const nested = entry("Harbour",2);
+  ctx.lookup(root).set(key("Next"),hidden);
+  ctx.lookup(root).set(key("First"),nested);
+  ctx.lookup(hidden).set(key("Next"),root);
+  input.catalog.set(key("Outlines"),ctx.obj({First:root}));
+  const file = new File([await input.save()],"index.pdf");
+  const out = await PDFDocument.load(await assemble([{file}],[2,0].map(index=>({source:0,index,angle:0}))));
+  const menu = out.catalog.lookup(key("Outlines"));
+  assert.equal(menu.lookup(key("Count")).asNumber(),2);
+  const first = menu.lookup(key("First"));
+  assert.equal(first.lookup(key("Title")).decodeText(),"目錄");
+  assert(!first.has(key("Next")));
+  assert.equal(first.lookup(key("Dest")).get(0),out.getPage(1).ref);
+  const child = first.lookup(key("First"));
+  assert.equal(child.lookup(key("Title")).decodeText(),"Harbour");
+  assert.equal(child.lookup(key("Dest")).get(0),out.getPage(0).ref);
+  assert.equal(child.lookup(key("Parent")),first);
+});
+
+test("chapter bookmarks follow pages through moves, undo, project save and PDF export", async () => {
+  const {PagePlan} = await plan();
+  const {saveProject,readProject} = await import("../public/studio/project.mjs");
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const doc = await PDFDocument.create();
+  doc.addPage(); doc.addPage();
+  const file = new File([await doc.save()],"chapters.pdf");
+  const p = new PagePlan();
+  p.add([2]);
+  p.chapter("  第一章  ");
+  p.move(2);
+  p.chapter("");
+  p.history(-1);
+  assert.equal(p.pages[1].chapter,"第一章");
+  const {manifest} = await readProject(saveProject(p,[{file}],"all","pages"));
+  const restored = PagePlan.restore(manifest,[2]);
+  assert.equal(restored.pages[1].chapter,"第一章");
+  const out = await PDFDocument.load(await assemble([{file}],restored.pages));
+  const mark = out.catalog.lookup(PDFName.of("Outlines")).lookup(PDFName.of("First"));
+  assert.equal(mark.lookup(PDFName.of("Title")).decodeText(),"第一章");
+  assert.equal(mark.lookup(PDFName.of("Dest")).get(0),out.getPage(1).ref);
+  assert.throws(()=>p.chapter("x".repeat(121)));
+  manifest.pages[0].chapter = {};
+  assert.throws(()=>PagePlan.restore(manifest,[2]));
+});
+
+test("handout and booklet plans cover each leaf once on bounded physical sheets", async () => {
+  const {sheetPlan} = await plan();
+  for (const paper of ["a4","letter","a3","legal"]) {
+    for (const style of ["left","right","2","4","6","9"]) {
+      const {slots,columns,rows,width,height} = sheetPlan(17,paper+"-"+style);
+      assert(width>0 && height>0);
+      assert(slots.every(row=>row.length===columns*rows));
+      assert.deepEqual(slots.flat().filter(i=>i!==null).sort((a,b)=>a-b), Array.from({length:17},(_,i)=>i));
+    }
+  }
+  assert.throws(()=>sheetPlan(1,"a4-0"));
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const file = new File([require("node:fs").readFileSync("public/studio/sample.pdf")],"leaf.pdf");
+  const pages = Array.from({length:6},(_,index)=>({source:0,index,angle:90}));
+  for (const [layout,count,w,h] of [["a4-4",2,595,842],["legal-right",4,1008,612],["letter-6",1,792,612],["a3-9",1,842,1191]]) {
+    const out = await PDFDocument.load(await assemble([{file}],pages,layout));
+    assert.equal(out.getPageCount(),count);
+    const page = out.getPage(0);
+    assert.deepEqual([Math.round(page.getWidth()),Math.round(page.getHeight())],[w,h]);
+    assert(page.node.Contents());
+  }
+});
+
+test("preview releases page resources on bad geometry, render failure and stalled cancellation", async () => {
+  const {drawPage} = await import("../public/studio/engine.mjs");
+  let cleanups = 0, cancels = 0;
+  const page = {
+    rotate:0,
+    cleanup() { cleanups++; },
+    getViewport:()=>({width:NaN,height:100}),
+    render:()=>{ throw new Error("render failed"); },
+  };
+  const controller = new AbortController();
+  const paint = ()=>drawPage([{pdf:{getPage:async()=>page}}],{source:0,index:0,angle:0},{},420,controller.signal);
+  await assert.rejects(paint(),/page/);
+  assert.equal(cleanups,1);
+  page.getViewport = ()=>({width:100,height:100});
+  await assert.rejects(paint(),/render failed/);
+  assert.equal(cleanups,2);
+  page.render = ()=>({promise:new Promise(()=>{}),cancel(){ cancels++; }});
+  const painting = paint();
+  await new Promise(resolve=>setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(painting,{name:"AbortError"});
+  assert.equal(cancels,1);
+  assert.equal(cleanups,3);
+});

@@ -45,7 +45,6 @@
   let catalogue = { categories: [], tools: [] };
   let current = null; // the open tool
   let staged = []; // uploads for the open tool: { id, name, bytes }
-  let submitting = false;
   const reportOpen = new Map(); // job id -> whether the user expanded its report
 
   // ---- option form -------------------------------------------------------
@@ -385,7 +384,7 @@
   }
 
   const uploads = window.DocResults.wireUploads(addFiles, () =>
-    !submitting && current && !current.limits?.some(limit => limit.level === "blocked"));
+    current && !current.limits?.some(limit => limit.level === "blocked"));
 
   async function addFiles(list, uploadId, signal) {
     if (!current) return;
@@ -475,32 +474,11 @@
       $("msg").textContent = invalid;
       return;
     }
-    submitting = true;
-    uploads.update();
-    $("msg").textContent = t("dt.submitting");
-    try {
-      const res = await fetch(`${API}/jobs`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          tool: current.id,
-          uploadIds: staged.map((f) => f.id),
-          options: buildOptions(),
-        }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || res.statusText);
-      // Keep the source in place: inspect→change and failed→retry are ordinary
-      // two-step flows. Passwords are the exception and never remain in the DOM.
-      for (const input of $("options").querySelectorAll('input[type="password"]')) if (input instanceof HTMLInputElement) input.value = "";
-      $("msg").textContent = t("dt.queued");
-      refreshJobs();
-    } catch (e) {
-      $("msg").textContent = e.message;
-    } finally {
-      submitting = false;
-      uploads.update();
-    }
+    await uploads.submit({
+      tool: current.id,
+      uploadIds: staged.map(file=>file.id),
+      options: buildOptions(),
+    }, refreshJobs);
   }
 
   // ---- jobs --------------------------------------------------------------

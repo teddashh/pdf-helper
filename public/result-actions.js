@@ -87,7 +87,7 @@
       run.disabled = picker.disabled = true;
       message.textContent = "";
       try {
-        const body = studio ? await studio.compose() : undefined;
+        const body = studio ? await studio.compose(signal).catch(() => { throw new Error(t("dt.nextFailed")); }) : undefined;
         signal.throwIfAborted();
         const res = await fetch(studio ? base + "/uploads?name=studio.pdf" : endpoint, {method:"POST", body, signal});
         if (res.status === 413) throw new Error(t("dt.nextLarge"));
@@ -118,7 +118,8 @@
     const run = document.getElementById("run");
     let controller = new AbortController();
     let queue = [];
-    const update = () => { run.disabled = !!queue.length || !ready(); };
+    let submitting = false;
+    const update = () => { run.disabled = submitting || !!queue.length || !ready(); };
     async function enqueue(files, uploadId = "") {
       queue.push({ files, uploadId });
       if (queue.length > 1) return;
@@ -155,7 +156,45 @@
       drop.classList.remove("over");
       if (event.dataTransfer?.files.length) void enqueue([...event.dataTransfer.files]);
     };
-    return { enqueue, update, reset() {
+    // A tool switch owns a new queue and new controls. An old completion
+    // must never clear credentials or unlock a request in the new form.
+    async function submit(payload, refreshJobs) {
+      if (submitting || queue.length || !ready()) return;
+      const owner = controller;
+      const message = document.getElementById("msg");
+      const passwords = new Map([...document.querySelectorAll('#options input[type="password"]')]
+        .filter(input=>input instanceof HTMLInputElement).map(input=>[input,input.value]));
+      const signal = AbortSignal.any([owner.signal,AbortSignal.timeout(30000)]);
+      submitting = true;
+      update();
+      message.textContent = t("dt.submitting");
+      try {
+        const res = await fetch(base+"/jobs",{
+          method:"POST", headers:{"content-type":"application/json"},
+          signal, body:JSON.stringify(payload)
+        });
+        const body = await res.json();
+        if (owner !== controller) return;
+        if (!res.ok) {
+          message.textContent = body.error || res.statusText;
+          return;
+        }
+        for (const [input,value] of passwords) {
+          if (input.value === value) input.value = "";
+        }
+        if (!queue.length) message.textContent = t("dt.queued");
+      } catch {
+        if (owner === controller) message.textContent = t("dt.submitUnknown");
+      } finally {
+        if (owner === controller) {
+          submitting = false;
+          update();
+        }
+        void refreshJobs();
+      }
+    }
+    return { enqueue, submit, update, reset() {
+      submitting = false;
       controller.abort();
       controller = new AbortController();
       queue = [];
@@ -169,13 +208,31 @@
     alert.id = "job-alert";
     alert.className = "status-msg err";
     alert.setAttribute("role","status");
-    list.before(alert);
+    const retry = document.createElement("button");
+    retry.id = "job-retry";
+    retry.className = "btn ghost sm";
+    retry.type = "button";
+    retry.hidden = true;
+    retry.textContent = t("dt.retryJobs");
+    retry.onclick = refresh;
+    list.before(alert,retry);
+    let delay = 3000;
     let latest;
     let timer;
     const cancelling = new Set();
-    async function refresh() {
+    function stop() {
       clearTimeout(timer);
       latest?.abort();
+    }
+    document.addEventListener("visibilitychange", () => document.hidden ? stop() : refresh());
+    window.addEventListener("pagehide",stop);
+    window.addEventListener("pageshow",e=>{ if (e.persisted) void refresh(); });
+    window.addEventListener("online",refresh);
+
+    async function refresh() {
+      stop();
+      if (document.hidden) return;
+      retry.disabled = true;
       const current = new AbortController();
       latest = current;
       try {
@@ -185,6 +242,8 @@
         if (!res.ok) throw new Error(res.statusText);
         const jobs = (await res.json()).jobs.filter(include);
         if (current.signal.aborted) return;
+        retry.hidden = true;
+        delay = 3000;
         if (jobs.length) {
           list.innerHTML = jobs.map(jobHtml).join("");
           for (const button of list.querySelectorAll("button[data-cancel]")) {
@@ -197,7 +256,10 @@
       } catch {
         if (current.signal.aborted) return;
         list.textContent = t("dt.jobsOffline");
-        timer = setTimeout(refresh,3000);
+        retry.disabled = false;
+        retry.hidden = false;
+        timer = setTimeout(refresh,delay);
+        delay = Math.min(delay*2,30000);
       }
     }
     list.addEventListener("click", async e => {

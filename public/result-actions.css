@@ -16,3 +16,5 @@
 @media (max-width: 600px) {
   .dt-result .dt-studio { display: inline-flex; align-items: center; min-height: 44px }
 }
+
+#job-retry[hidden], #ed-stop[hidden] { display: none }

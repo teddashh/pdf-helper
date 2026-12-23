@@ -53,6 +53,39 @@
   let nextId = 1;
   let documentEpoch = 0;
   let imageEpoch = 0;
+  let opening;
+  let imageUpload;
+  let cancelDrag;
+  const past = [];
+  const future = [];
+
+  function updateHistory() {
+    $("ed-undo").toggleAttribute("disabled",!past.length);
+    $("ed-redo").toggleAttribute("disabled",!future.length);
+  }
+
+  function remember(before) {
+    past.push(before);
+    if (past.length > 50) past.shift();
+    future.length = 0;
+    updateHistory();
+  }
+
+  function step(redo) {
+    const from = redo ? future : past;
+    if (!from.length || cancelDrag) return;
+    (redo ? past : future).push(snapshot());
+    restore(from.pop());
+  }
+
+  function invalidate() {
+    cancelDrag?.();
+    opening?.abort();
+    imageUpload?.abort();
+    $("ed-stop").hidden = true;
+    documentEpoch++;
+    imageEpoch++;
+  }
 
   const page = () => layout.pages[at];
   const scale = () => fitScale() * ZOOM[zoom];
@@ -74,11 +107,11 @@
 
   // ---- talking to the job queue -------------------------------------------
 
-  async function submit(body) {
+  async function submit(body, signal = AbortSignal.timeout(30000)) {
     const res = await fetch(`${API}/jobs`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      signal, body: JSON.stringify(body),
     });
     const job = await res.json();
     if (!res.ok) throw new Error(job.error || res.statusText);
@@ -86,11 +119,22 @@
     return job;
   }
 
-  async function await_(id) {
+  async function waitForLayout(id, signal) {
     for (;;) {
-      await new Promise((done) => setTimeout(done, 700));
-      const res = await fetch(`${API}/jobs/${encodeURIComponent(id)}`);
+      signal.throwIfAborted();
+      await new Promise((resolve,reject) => {
+        const timer = setTimeout(() => {
+          signal.removeEventListener("abort",cancel);
+          resolve(undefined);
+        },700);
+        const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+        signal.addEventListener("abort",cancel,{once:true});
+      });
+      const res = await fetch(`${API}/jobs/${encodeURIComponent(id)}`, {
+        signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])
+      });
       const job = await res.json();
+      signal.throwIfAborted();
       if (!res.ok) throw new Error(job.error || res.statusText);
       if (job.status === "done") return job;
       if (job.status !== "queued" && job.status !== "running") {
@@ -100,11 +144,11 @@
     }
   }
 
-  async function upload(file) {
+  async function upload(file, signal) {
     const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
       method: "POST",
       headers: { "content-type": "application/octet-stream" },
-      body: file,
+      signal:AbortSignal.any([signal,AbortSignal.timeout(60000)]), body: file,
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || res.statusText);
@@ -112,19 +156,27 @@
   }
 
   async function openDocument(file, incoming = null) {
-    const epoch = ++documentEpoch;
-    imageEpoch += 1;
+    invalidate();
+    const epoch = documentEpoch;
+    const controller = new AbortController();
+    opening = controller;
+    const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(330000)]);
+    $("ed-stop").hidden = false;
+    let pending;
     try {
       say(incoming ? t("dt.nextLoading") : t("dt.uploading", { name: file.name }));
-      const uploaded = await (incoming || upload(file));
+      const uploaded = await (incoming || upload(file,signal));
+      signal.throwIfAborted();
       if (epoch !== documentEpoch) return;
       if (uploaded.kind !== "pdf") throw new Error(t("ed.pdfOnly"));
       say(t("ed.opening"));
-      const job = await submit({ tool: tool.id, op: "open", uploadIds: [uploaded.id] });
+      const job = await submit({ tool: tool.id, op: "open", uploadIds: [uploaded.id] },
+        AbortSignal.any([signal,AbortSignal.timeout(30000)]));
+      pending = job.id;
+      const done = await waitForLayout(job.id,signal);
+      pending = null;
       if (epoch !== documentEpoch) return;
-      const done = await await_(job.id);
-      if (epoch !== documentEpoch) return;
-      const res = await fetch(`${API}/jobs/${encodeURIComponent(done.id)}/files/layout.json`);
+      const res = await fetch(`${API}/jobs/${encodeURIComponent(done.id)}/files/layout.json`, {signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
       if (!res.ok) throw new Error(t("ed.openFailed"));
       const nextLayout = await res.json();
       if (epoch !== documentEpoch) return;
@@ -134,6 +186,7 @@
       jobId = done.id;
       layout = nextLayout;
       items = [];
+      past.length = future.length = 0;
       forgetImages();
       at = 0;
       zoom = 3;
@@ -144,7 +197,24 @@
       $("ed-work").hidden = false;
       draw();
     } catch (e) {
-      if (epoch === documentEpoch) say(e.message);
+      if (epoch === documentEpoch) say(controller.signal.aborted ? t("dt.status.cancelled") : e.message);
+      if (pending && (signal.aborted || e.name === "TimeoutError")) {
+        try {
+          const response = await fetch(API+"/jobs/"+encodeURIComponent(pending)+"/cancel",{
+            method:"POST",signal:AbortSignal.timeout(30000)
+          });
+          if (!response.ok) throw new Error("cancel");
+        } catch {
+          if (epoch === documentEpoch) say(t("dt.cancelFailed"));
+        } finally {
+          document.dispatchEvent(new CustomEvent("doctools:job"));
+        }
+      }
+    } finally {
+      if (opening === controller) {
+        opening = null;
+        $("ed-stop").hidden = true;
+      }
     }
   }
 
@@ -180,6 +250,7 @@
       say(t("ed.nothing"));
       return;
     }
+    const epoch = documentEpoch;
     document.getElementById("ed-apply").disabled = true;
     say(t("dt.submitting"));
     try {
@@ -190,9 +261,9 @@
         uploadIds: [pdf.id, ...images.map((i) => i.id)],
         options: { items: ready.map(wire), ...(name ? { outputName: name } : {}) },
       });
-      say(t("dt.queued"));
+      if (epoch === documentEpoch) say(t("dt.queued"));
     } catch (e) {
-      say(e.message);
+      if (epoch === documentEpoch) say(e.message);
     } finally {
       document.getElementById("ed-apply").disabled = false;
     }
@@ -233,7 +304,18 @@
       box.style.fontSize = item.size * s + "px";
       box.style.color = item.colour;
       box.spellcheck = false;
-      box.addEventListener("input", () => (item.text = box.value));
+      // Native textarea undo handles individual keystrokes. Keep one document
+      // edit per subsequent focus session, grouped with creation on first focus.
+      let editing = false;
+      let revisited = false;
+      box.addEventListener("blur", () => { editing = false; revisited = true; });
+      box.addEventListener("input", () => {
+        if (!editing && (revisited || !past.length || past.at(-1).items.some(row=>row.id===item.id) || future.length)) {
+          remember(snapshot());
+        }
+        editing = true;
+        item.text = box.value;
+      });
       // Typing must not be read as dragging the box around.
       box.addEventListener("pointerdown", (e) => e.stopPropagation());
       node.appendChild(box);
@@ -257,6 +339,7 @@
   }
 
   function draw() {
+    updateHistory();
     const sheet = page();
     const s = scale();
     const stage = $("ed-stage");
@@ -274,13 +357,13 @@
     // The text already on the page is only reachable with the select tool —
     // otherwise it would swallow every drag meant for the page itself.
     if (mode === "select") {
-      for (const span of sheet.text) {
+      for (const [index,span] of sheet.text.entries()) {
         const hit = document.createElement("div");
         hit.className = "ed-span";
         hit.style.cssText =
           `left:${span.x * s}px;top:${span.y * s}px;width:${span.w * s}px;height:${span.h * s}px`;
         hit.title = t("ed.replaceHint");
-        hit.dataset.span = sheet.text.indexOf(span);
+        hit.dataset.span = String(index);
         holder.appendChild(hit);
       }
     }
@@ -367,6 +450,7 @@
   }
 
   function replaceSpan(index) {
+    remember(snapshot());
     const span = page().text[index];
     const erased = add({
       type: "erase", page: page().number,
@@ -388,7 +472,18 @@
     }
   }
 
+  function snapshot() {
+    return {items:items.map(item=>({...item})),at,selected};
+  }
+
+  function restore(state) {
+    ({items,at,selected} = state);
+    mode = "select";
+    draw();
+  }
+
   function onDown(event) {
+    if (cancelDrag || event.button !== 0 || !event.isPrimary) return;
     const sheet = $("ed-sheet");
     if (!sheet || !sheet.contains(event.target)) return;
 
@@ -401,6 +496,7 @@
       return;
     }
 
+    const before = snapshot();
     let item = null;
     let kind = null;
     let start = at_(event);
@@ -434,7 +530,18 @@
     // The drag is followed on the window, not on the page: redrawing replaces
     // the page element, so listeners left on it would be thrown away with it
     // after the very first movement.
+    const drag = new AbortController();
+    const options = { signal:drag.signal };
+    function finish() {
+      drag.abort();
+      cancelDrag = null;
+    }
+    cancelDrag = () => {
+      finish();
+      restore(before);
+    };
     const move = (e) => {
+      if (event.pointerId !== e.pointerId) return;
       const now = at_(e);
       if (kind === "draw") sizeTo(item, start, now);
       else if (kind === "move") {
@@ -460,8 +567,8 @@
     };
 
     const up = (e) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      if (event.pointerId !== e.pointerId) return;
+      finish();
       const now = at_(e);
       const s = scale();
       if (kind === "draw" && Math.hypot(now.x - start.x, now.y - start.y) * s < CLICK_PX) {
@@ -474,6 +581,8 @@
           remove(item);
         }
       }
+      const prior = before.items.find(row=>row.id===item.id);
+      if (items.includes(item) && (!prior || Object.keys(prior).some(k=>prior[k]!==item[k]))) remember(before);
       if (kind === "draw" && mode !== "select") mode = "select";
       draw();
       if (item.type === "text" && items.includes(item)) {
@@ -482,8 +591,12 @@
       }
     };
 
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move, options);
+    window.addEventListener("pointerup", up, options);
+    window.addEventListener("pointercancel", e=>{
+      if (event.pointerId === e.pointerId) cancelDrag?.();
+    },options);
+    window.addEventListener("blur",cancelDrag,options);
   }
 
   // ---- wiring -------------------------------------------------------------
@@ -519,19 +632,18 @@
   }
 
   function close() {
-    documentEpoch += 1;
-    imageEpoch += 1;
+    invalidate();
     say("");
     $("editor").hidden = true;
   }
 
   function reset() {
-    documentEpoch += 1;
-    imageEpoch += 1;
+    invalidate();
     pdf = null;
     layout = null;
     jobId = null;
     items = [];
+    past.length = future.length = 0;
     forgetImages();
     selected = null;
     mode = "select";
@@ -542,6 +654,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function wire_() {
+    $("ed-stop").onclick = () => opening?.abort();
     $("ed-drop").addEventListener("click", () => document.getElementById("ed-picker").click());
     $("ed-drop").addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
@@ -575,11 +688,13 @@
       const file = e.target.files[0];
       e.target.value = "";
       if (!file) return;
+      imageUpload?.abort();
+      imageUpload = new AbortController();
       const epoch = ++imageEpoch;
       const document = documentEpoch;
       try {
         say(t("dt.uploading", { name: file.name }));
-        const up = await upload(file);
+        const up = await upload(file,imageUpload.signal);
         if (epoch !== imageEpoch || document !== documentEpoch || !layout) return;
         if (!IMAGE_KINDS.has(up.kind)) throw new Error(t("ed.imageOnly"));
         images.push({ ...up, url: URL.createObjectURL(file) });
@@ -596,6 +711,12 @@
       const button = e.target instanceof Element && e.target.closest("[data-tool]");
       if (!(button instanceof HTMLButtonElement)) return;
       const nextMode = button.dataset.tool;
+      if (imageUpload) {
+        imageUpload.abort();
+        imageUpload = null;
+        imageEpoch++;
+        say("");
+      }
       selected = null;
       // Every visit to Picture may mean a different signature, chop or logo.
       // Ask which image to use now; the uploaded one becomes the picture placed
@@ -632,9 +753,11 @@
       zoom = Math.max(0, zoom - 1);
       draw();
     });
+    $("ed-undo").onclick = () => step(false);
+    $("ed-redo").onclick = () => step(true);
     $("ed-delete").addEventListener("click", () => {
       const item = find(selected);
-      if (item) remove(item);
+      if (item) { remember(snapshot()); remove(item); }
       draw();
     });
     $("ed-close").addEventListener("click", reset);
@@ -642,11 +765,18 @@
 
     document.addEventListener("keydown", (e) => {
       if ($("editor").hidden || !layout) return;
+      if (cancelDrag) {
+        if (e.key === "Escape") cancelDrag();
+        return;
+      }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-      if ((e.key === "Delete" || e.key === "Backspace") && selected != null && !typing) {
+      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        step(e.shiftKey);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selected != null && !typing) {
         e.preventDefault();
         const item = find(selected);
-        if (item) remove(item);
+        if (item) { remember(snapshot()); remove(item); }
         draw();
       } else if (e.key === "Escape") {
         selected = null;

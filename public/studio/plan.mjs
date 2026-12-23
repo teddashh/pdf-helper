@@ -21,8 +21,35 @@ export class PagePlan {
   #future = [];
   #sources = 0;
   get sourceIds() { return [...new Set(this.pages.map(p=>p.source))].sort((a,b)=>a-b); }
+  // Adding a source drops redo and can evict the oldest undo entry.
+  retainedSources(includeRedo = true) {
+    const ids = new Set(this.sourceIds);
+    const history = includeRedo ? [...this.#past,...this.#future] : this.#past.slice(-49);
+    for (const snapshot of history) {
+      for (const page of snapshot.pages) ids.add(page.source);
+    }
+    return ids;
+  }
+
   get canUndo() { return this.#past.length > 0; }
   get canRedo() { return this.#future.length > 0; }
+
+  static restore({pages,selection}, counts) {
+    const plan = new PagePlan();
+    if (!Array.isArray(pages) || !pages.length || pages.length > maxPages ||
+        !Array.isArray(selection) || selection.length > pages.length) throw new Error("project");
+    plan.pages = pages.map(item => {
+      if (!item || !Number.isInteger(item.source) || item.source < 0 || item.source >= counts.length ||
+          !Number.isInteger(item.index) || item.index < 0 || item.index >= counts[item.source] ||
+          ![0,90,180,270].includes(item.angle)) throw new Error("project");
+      if (item.chapter !== undefined && (typeof item.chapter !== "string" || item.chapter.length > 120)) throw new Error("project");
+      return {source:item.source,index:item.index,angle:item.angle,...(item.chapter ? {chapter:item.chapter} : {})};
+    });
+    if (plan.sourceIds.length !== counts.length) throw new Error("project");
+    plan.#sources = counts.length;
+    plan.select(selection);
+    return plan;
+  }
 
   #save(stack) {
     stack.push({pages: this.pages, selection: this.selection});
@@ -72,6 +99,16 @@ export class PagePlan {
     }
   }
 
+  chapter(value) {
+    const title = value.trim();
+    if (this.selection.length !== 1 || title.length > 120) throw new RangeError("chapter");
+    const at = this.selection[0];
+    if ((this.pages[at].chapter || "") === title) return;
+    const pages = this.pages.slice();
+    pages[at] = {...pages[at],chapter:title};
+    this.#commit(pages,this.selection);
+  }
+
   edit(action) {
     const selected = this.selection;
     if (action === "weave" || action === "weave-reverse") {
@@ -114,4 +151,22 @@ export function bookletPairs(count, right) {
     const pair = [padded-1-side,side].map(i => i < count ? i : null);
     return (side % 2 === 1) !== right ? pair.reverse() : pair;
   });
+}
+
+export const papers = {a4:[595.28,841.89],a3:[841.89,1190.55],letter:[612,792],legal:[612,1008]};
+export const handouts = {2:[2,1],4:[2,2],6:[3,2],9:[3,3]};
+
+export function sheetPlan(count, layout) {
+  const [size,style,extra] = layout.split("-");
+  const booklet = style === "left" || style === "right";
+  if (!Number.isInteger(count) || count < 1 || count > maxPages || extra !== undefined ||
+      !Object.hasOwn(papers,size) || (!booklet && !Object.hasOwn(handouts,style))) throw new RangeError("layout");
+  const [columns,rows] = booklet ? [2,1] : handouts[style];
+  const [short,long] = papers[size];
+  const [width,height] = columns > rows ? [long,short] : [short,long];
+  const cells = columns*rows;
+  const slots = booklet ? bookletPairs(count,style==="right") :
+    Array.from({length:Math.ceil(count/cells)},(_,i)=>Array.from({length:cells},(_,j)=>
+      i*cells+j < count ? i*cells+j : null));
+  return {columns,rows,width,height,booklet,slots};
 }

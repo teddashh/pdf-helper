@@ -1,4 +1,4 @@
-import {drawPage} from "./engine.mjs";
+import {abortable, drawPage} from "./engine.mjs";
 
 function normalized(text) {
   return text.normalize("NFKC").toLowerCase().replace(/\s+/g,"");
@@ -10,7 +10,7 @@ export async function findPages(pages, inspect, signal, query = "") {
   const matches = [];
   for (const [index,page] of pages.entries()) {
     signal.throwIfAborted();
-    const record = await inspect(page, index);
+    const record = await abortable(inspect(page, index), signal);
     signal.throwIfAborted();
     if (needle) {
       if (normalized(record.text).includes(needle)) matches.push({index});
@@ -23,12 +23,23 @@ export async function findPages(pages, inspect, signal, query = "") {
   return matches;
 }
 
+// The source object owns the cache, never a filename or a reusable numeric ID.
+// At most 500 × 8192 UTF-16 units per workspace. Long pages are read in full.
+const texts = new WeakMap();
+
 // Only flag candidates. The user checks the page and decides what to do with it.
 export async function inspectPage(sources, item, signal, textOnly) {
-  const page = await sources[item.source].pdf.getPage(item.index+1);
+  signal.throwIfAborted();
+  const source = sources[item.source];
+  if (!texts.has(source)) texts.set(source,new Map());
+  const cache = texts.get(source);
+  if (textOnly && cache.has(item.index)) return {text:cache.get(item.index)};
+  const page = await source.pdf.getPage(item.index+1);
   try {
     signal.throwIfAborted();
-    const text = (await page.getTextContent()).items.map(run => run.str).join(" ");
+    const text = cache.get(item.index) ?? (await page.getTextContent()).items.map(run => run.str).join(" ");
+    signal.throwIfAborted();
+    if (text.length <= 8192) cache.set(item.index,text);
     if (textOnly) return {text};
     if ((await page.getAnnotations()).length) return {protected:true};
     const canvas = document.createElement("canvas");

@@ -1,6 +1,16 @@
 import {findPages, inspectPage} from "./review.mjs";
-import { bookletPairs, PagePlan, maxPages, parseRange } from "./plan.mjs";
-import { openSource, drawPage, assemble, maxBytes } from "./engine.mjs";
+import { sheetPlan, papers, handouts, PagePlan, maxPages, parseRange } from "./plan.mjs";
+import { openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
+
+import {saveProject, readProject} from "./project.mjs";
+
+function download(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
 
 const root = document.getElementById("studio");
 const get = id => /** @type {HTMLButtonElement} */ (document.getElementById("ps-" + id));
@@ -25,7 +35,10 @@ function notice(message, error = false) {
 
 function explain(error) {
   if (error.name === "AbortError") return notice(ui("Cancelled","已取消"));
+  if (error.name === "TimeoutError") return notice(ui("Timed out. Try fewer pages.","操作逾時，請減少頁數後重試。"),true);
   const reasons = {
+    export:ui("Export failed. Try a smaller selection. Your layout is unchanged.","無法輸出，請減少選取的頁數。排版已保留。"),
+    project:ui("Invalid or incomplete project. Your current layout is unchanged.","專案檔無效或不完整。原本的排版未變更。"),
     stacks:ui("Use equal stacks or one extra front. Check the page counts.","正反面頁數應相同，也可多一頁正面。請檢查頁數。"),
     range:ui("Enter existing pages, e.g. 1, 3-5","請輸入現有頁碼，例如 1, 3-5"),
     limit:ui("Limit reached. Clear to start over with up to 12 PDFs, 60 MiB and 500 pages.","已達上限。清空後可加入 12 份 PDF，合計 60 MiB、500 頁。"),
@@ -93,32 +106,59 @@ async function mount() {
   const files = /** @type {HTMLInputElement} */ (document.getElementById("ps-files"));
   const range = /** @type {HTMLInputElement} */ (document.getElementById("ps-range"));
   const view = /** @type {HTMLDialogElement} */ (document.getElementById("ps-view"));
+  const chapter = /** @type {HTMLInputElement} */ (document.getElementById("ps-chapter"));
   const grid = document.getElementById("ps-grid");
   let sources = [];
   let plan = new PagePlan();
   let sample = false;
   let busy = false;
   let dirty = false;
+  let savedProject;
+  // Compare only when leaving. Selection and sheet settings are also saved.
+  const snapshot = () => JSON.stringify([plan.pages,plan.selection,get("scope").value,get("layout").value]);
+  const changed = () => savedProject === undefined ? dirty : savedProject !== snapshot();
   let anchor = 0;
   let reading;
   let zoom;
   let position;
   const tiles = thumbnails(grid, i => plan.pages[i], () => sources);
 
+  const layouts = get("layout");
+  for (const paper of Object.keys(papers)) {
+    const group = document.createElement("optgroup");
+    const label = paper.startsWith("a") ? paper.toUpperCase() : paper[0].toUpperCase()+paper.slice(1);
+    group.label = label;
+    for (const style of ["left","right",...Object.keys(handouts)]) {
+      const option = document.createElement("option");
+      option.value = paper+"-"+style;
+      const side = style === "left" ? ["left","左裝訂"] : ["right","右裝訂"];
+      const labels = Object.hasOwn(handouts,style) ?
+        [style+" pages per sheet","每張 "+style+" 頁"] : ["booklet · "+side[0],"小冊 · "+side[1]];
+      option.dataset.en = label+" "+labels[0];
+      option.dataset.zh = label+" "+labels[1];
+      group.append(option);
+    }
+    layouts.append(group);
+  }
+
   function spreads() {
     const layout = get("layout").value;
     const indices = get("scope").value === "selection" ? plan.selection : plan.pages.map((_,i)=>i);
     get("spreads").hidden = layout === "pages" || !indices.length;
     if (get("spreads").hidden) return;
-    const pairs = bookletPairs(indices.length, layout.endsWith("-right"));
-    const sheets = pairs.length/2;
-    const blanks = sheets*4 - indices.length;
+    const spec = sheetPlan(indices.length,layout);
+    const {slots:pairs,booklet,columns,rows} = spec;
+    const sheets = booklet ? pairs.length/2 : pairs.length;
+    const blanks = pairs.length*columns*rows - indices.length;
+    get("binding").hidden = !booklet;
+    get("handout").hidden = booklet;
     get("sheets").textContent = ui(`${sheets} sheet(s) · ${blanks} blank(s)`,`共 ${sheets} 張紙 · 補 ${blanks} 頁空白`);
     const positions = pairs.map(pair=>pair.map(index=>index == null ? null : indices[index]));
     get("pairs").replaceChildren(...positions.map((pair,i) => {
       const side = document.createElement("button");
-      side.onclick = () => inspect(i,positions);
-      side.append(String(1+Math.floor(i/2)),i%2 ? ui(" Back"," 背") : ui(" Front"," 正"));
+      side.onclick = () => inspect(i,positions,spec);
+      if (!booklet) side.append(ui("Sheet ","第 ")+(i+1)+ui(""," 張"));
+      else side.append(String(1+Math.floor(i/2)),i%2 ? ui(" Back"," 背") : ui(" Front"," 正"));
       for (const index of pair) {
         const slot = document.createElement("b");
         slot.textContent = index == null ? ui("Blank","空白") : String(index+1);
@@ -133,7 +173,8 @@ async function mount() {
     const n = plan.pages.length;
     const s = plan.selection;
     const count = s.length;
-    const name = sources.length === 1 ? sources[0].file.name : ui(sources.length+" PDFs",sources.length+" 份 PDF");
+    const ids = plan.sourceIds;
+    const name = ids.length === 1 ? sources[ids[0]].file.name : ui(ids.length+" PDFs",ids.length+" 份 PDF");
     get("title").textContent = n ? name : ui("Empty workspace","尚未加入檔案");
     get("sample").hidden = !sample;
     get("demo").hidden = !!n || busy;
@@ -147,10 +188,16 @@ async function mount() {
     get("redo").disabled = busy || !plan.canRedo;
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
     for (const id of ["reset","all","select","scope","layout","search","audit","find"]) get(id).disabled = busy || !n;
+    const title = count === 1 ? plan.pages[s[0]].chapter || "" : "";
+    chapter.disabled = get("mark").disabled = busy || count !== 1;
+    get("unmark").disabled = chapter.disabled || !title;
+    get("index").inert = busy;
+    chapter.value = title;
     get("weave").disabled = busy;
     get("backs").disabled = busy;
     get("send").disabled = get("export").disabled;
-    get("add").disabled = busy;
+    get("add").disabled = get("open").disabled = busy;
+    get("save").disabled = busy || !n;
     range.disabled = busy || !n;
     get("cancel").hidden = !reading;
     grid.inert = busy;
@@ -163,10 +210,28 @@ async function mount() {
     if (!busy) notice(n ? ui(`${count} of ${n} selected`,`已選 ${count} / ${n} 頁`) : "");
   }
 
+  function choose(i, toggle, shift) {
+    if (shift) {
+      const start = Math.min(anchor,i);
+      plan.select(Array.from({length:Math.abs(i-anchor)+1},(_,k)=>start+k));
+    } else {
+      anchor = i;
+      plan.select(!toggle ? [i] : plan.selection.includes(i) ? plan.selection.filter(x => x !== i) : [...plan.selection,i]);
+    }
+    controls();
+  }
+
   // The plan replaces an item on rotation and retains its identity on moves.
   let canvases = new Map();
   function render() {
     tiles.reset();
+    const retained = plan.retainedSources();
+    sources.forEach((source,id) => {
+      if (!retained.has(id)) {
+        dispose(source);
+        delete sources[id];
+      }
+    });
     const previous = canvases;
     canvases = new Map();
     get("proof").hidden = true;
@@ -188,24 +253,44 @@ async function mount() {
       const origin = sources[page.source].file.name + " · " + (page.index + 1);
       const text = ui("Page ","第 ") + (i+1) + ui(""," 頁") + (page.angle ? " ↻"+page.angle+"°" : "");
       tile.title = origin;
-      tile.querySelector("label").textContent = text + (sources.length > 1 ? " · "+origin : "");
+      tile.querySelector("label").textContent = text + (ids.length > 1 ? " · "+origin : "");
       const button = tile.querySelector("button");
       button.setAttribute("aria-label",text + " · " + origin);
-      function choose(toggle, shift) {
-        if (shift) {
-          plan.select(plan.pages.map((_,k)=>k).slice(Math.min(anchor,i),Math.max(anchor,i)+1));
-        } else {
-          anchor = i;
-          plan.select(!toggle ? [i] : plan.selection.includes(i) ? plan.selection.filter(x => x !== i) : [...plan.selection,i]);
-        }
-        controls();
-      }
-      button.onclick = e => choose(e.metaKey || e.ctrlKey, e.shiftKey);
+      button.onclick = e => choose(i,e.metaKey || e.ctrlKey, e.shiftKey);
       button.ondblclick = () => inspect(i);
-      tile.querySelector("input").onclick = e => choose(true,e.shiftKey);
+      button.onkeydown = event => {
+        if (busy || event.altKey || event.metaKey || event.ctrlKey) return;
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+        const end = plan.pages.length-1;
+        const targets = {ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-columns,ArrowDown:i+columns,Home:0,End:end};
+        if (!Object.hasOwn(targets,event.key)) return;
+        event.preventDefault();
+        const next = Math.min(end,Math.max(0,targets[event.key]));
+        choose(next,false,event.shiftKey);
+        grid.children[next].querySelector("button").focus();
+      };
+      tile.querySelector("input").setAttribute("aria-label",ui("Toggle ","勾選 ")+text+" · "+origin);
+      tile.querySelector("input").onclick = e => choose(i,true,e.shiftKey);
       tiles.watch(tile);
       return tile;
     });
+    const chapters = [];
+    plan.pages.forEach((page,i)=>{
+      if (!page.chapter) return;
+      const link = document.createElement("button");
+      link.textContent = (i+1)+" · "+page.chapter;
+      link.onclick = () => {
+        anchor = i;
+        plan.select([i]);
+        controls();
+        items[i].querySelector("button").focus();
+      };
+      chapters.push(link);
+      items[i].classList.add("chapter");
+      items[i].title = page.chapter+" · "+items[i].title;
+    });
+    get("marks").textContent = String(chapters.length);
+    get("index").replaceChildren(...chapters);
     grid.replaceChildren(...items);
     controls();
   }
@@ -216,7 +301,9 @@ async function mount() {
     const query = search ? find.value.trim() : "";
     if (search && !query) { find.focus(); return; }
     const controller = new AbortController();
+    if (busy) return;
     proof = controller;
+    const timeout = setTimeout(()=>controller.abort(new DOMException("Timeout","TimeoutError")),120000);
     busy = true;
     controls();
     get("proof").hidden = true;
@@ -233,6 +320,8 @@ async function mount() {
       }, controller.signal,query);
     } catch (error) { failure = error; }
     finally {
+      clearTimeout(timeout);
+      proof = null;
       busy = false;
       get("stop").hidden = true;
       controls();
@@ -268,15 +357,23 @@ async function mount() {
   get("stop").onclick = () => proof?.abort();
   get("dismiss").onclick = () => { get("proof").hidden = true; };
 
+  let locale;
   function localize() {
+    if (locale === document.documentElement.lang) return;
+    locale = document.documentElement.lang;
+    const focus = grid.contains(document.activeElement) ? document.activeElement.closest(".sheet") : null;
+    layouts.querySelectorAll("option[data-en]").forEach(el=>el.textContent=el.getAttribute(ui("data-en","data-zh")));
     labels.forEach(el => el.textContent = el.getAttribute(ui("data-en","data-zh")));
     range.setAttribute("aria-label",ui("Page range","頁碼範圍"));
     get("scope").setAttribute("aria-label",ui("Pages to export","輸出範圍"));
     get("layout").setAttribute("aria-label",ui("Print layout and binding","列印方式與裝訂邊"));
+    chapter.placeholder = ui("Chapter title","章節標題");
+    chapter.setAttribute("aria-label",chapter.placeholder);
     find.placeholder = ui("Search page text","搜尋頁面文字");
     find.setAttribute("aria-label",find.placeholder);
     grid.setAttribute("aria-label",ui("Drop PDF files here","把 PDF 拖到這裡"));
     render();
+    if (focus) grid.children[Number(focus.getAttribute("data-index"))]?.querySelector("button").focus();
   }
   new MutationObserver(localize).observe(document.documentElement,{attributes:true, attributeFilter:["lang"]});
   localize();
@@ -286,12 +383,16 @@ async function mount() {
     try {
       if (typeof action === "number") plan.move(action);
       else if (action === "undo" || action === "redo") plan.history(action === "undo" ? -1 : 1);
-      else plan.edit(action);
+      else if (action === "mark" || action === "unmark") {
+        if (action === "mark" && !chapter.value.trim()) return chapter.focus();
+        plan.chapter(action === "mark" ? chapter.value : "");
+      } else plan.edit(action);
       dirty = true;
       render();
     } catch (error) { explain(error); }
   }
-  for (const id of ["turn","copy","reverse","delete","undo","redo"]) get(id).onclick = () => edit(id);
+  chapter.onkeydown = e => { if (e.key === "Enter") get("mark").click(); };
+  for (const id of ["mark","unmark","turn","copy","reverse","delete","undo","redo"]) get(id).onclick = () => edit(id);
   const backs = /** @type {HTMLInputElement} */ (document.getElementById("ps-backs"));
   get("weave").onclick = () => edit(backs.checked ? "weave-reverse" : "weave");
   get("prev").onclick = () => edit(plan.selection[0]-1);
@@ -345,9 +446,13 @@ async function mount() {
     else if (dropAt >= 0 && e.dataTransfer.types.includes("application/x-page-move")) edit(dropAt);
     dropAt = -1;
   };
+  function dispose(source) {
+    source.pdf.loadingTask.destroy().catch(() => notice(ui("PDF reader cleanup failed. Reload after saving.","讀取器釋放失敗，請儲存後重新整理。"),true));
+  }
+
   function discard() {
     tiles.reset();
-    for (const source of sources) void source.pdf.loadingTask.destroy();
+    sources.forEach(dispose);
     sources = [];
     find.value = "";
     get("proof-list").replaceChildren();
@@ -356,6 +461,7 @@ async function mount() {
     get("pairs").replaceChildren();
     plan = new PagePlan();
     sample = dirty = false;
+    savedProject = undefined;
     backs.checked = false;
     range.value = "";
     get("scope").value = "all";
@@ -364,10 +470,12 @@ async function mount() {
 
   async function load(incoming, url = null, filename = "", demo = false) {
     if (busy) return notice(ui("Finish the current operation before adding files.","請等目前操作完成再加入檔案。"),true);
+    const project = incoming.length === 1 && /\.pdfstudio$/i.test(incoming[0].name);
+    if (project && changed() && !confirm(ui("Replace the current layout and its history?","取代目前的排版與復原紀錄？"))) return;
     busy = true;
     reading = new AbortController();
     const {signal} = reading;
-    const timer = setTimeout(() => reading?.abort(), 60000);
+    const timer = setTimeout(() => reading?.abort(new DOMException("Timeout","TimeoutError")), 60000);
     const additions = [];
     let failure;
     controls();
@@ -399,7 +507,14 @@ async function mount() {
         }
         incoming = [new File(chunks,filename,{type:"application/pdf"})];
       }
-      const current = sample ? [] : sources;
+      let manifest;
+      if (project) {
+        const saved = await abortable(readProject(incoming[0]),signal);
+        manifest = saved.manifest;
+        if (![...root.querySelectorAll("#ps-layout option")].some(o=>o.getAttribute("value") === manifest.layout)) throw new Error("project");
+        incoming = saved.files;
+      }
+      const current = sample || project ? [] : [...plan.retainedSources(false)].map(id => sources[id]);
       const total = [...current.map(item => item.file), ...incoming];
       if (total.length > 12 || total.reduce((n, f) => n + f.size, 0) > maxBytes) throw new Error("limit");
       let count = current.reduce((n,s) => n + s.pdf.numPages,0);
@@ -410,14 +525,21 @@ async function mount() {
         if (count > maxPages) throw new Error("limit");
       }
       signal.throwIfAborted();
-      if (sample) discard();
-      plan.add(additions.map(s => s.pdf.numPages));
+      const counts = additions.map(s => s.pdf.numPages);
+      const restored = project ? PagePlan.restore(manifest,counts) : null;
+      if (sample || project) discard();
+      if (restored) {
+        plan = restored;
+        get("scope").value = manifest.scope;
+        get("layout").value = manifest.layout;
+        savedProject = snapshot();
+      } else plan.add(counts);
       sources.push(...additions);
       sample = demo;
-      dirty = !demo && sources.length > 1;
+      dirty = !demo && !project && (current.length > 0 || additions.length > 1);
       render();
     } catch (error) {
-      for (const source of additions) void source.pdf.loadingTask.destroy();
+      additions.forEach(dispose);
       failure = signal.aborted ? signal.reason : error;
     } finally {
       clearTimeout(timer);
@@ -428,6 +550,21 @@ async function mount() {
     }
   }
 
+  const projectFile = /** @type {HTMLInputElement} */ (document.getElementById("ps-project"));
+  get("open").onclick = () => projectFile.click();
+  projectFile.onchange = () => {
+    if (projectFile.files.length) void load([...projectFile.files]);
+    projectFile.value = "";
+  };
+  get("save").onclick = () => {
+    if (!confirm(ui("Projects include full source PDFs, even pages removed from the layout. Keep the file private. Save project?",
+      "專案包含使用中的完整原始 PDF，包含從排版移除的頁面。請妥善保管。儲存專案？"))) return;
+    try {
+      download(saveProject(plan,sources,get("scope").value,get("layout").value),"layout.pdfstudio");
+      savedProject = snapshot();
+      dirty = false;
+    } catch (error) { explain(error); }
+  };
   get("add").onclick = () => files.click();
   files.onchange = () => {
     if (files.files.length) void load([...files.files]);
@@ -435,7 +572,7 @@ async function mount() {
   };
   get("cancel").onclick = () => reading?.abort();
   get("reset").onclick = () => {
-    if (dirty && !confirm(ui("Clear this layout and its undo history?","清空工作台與復原紀錄？"))) return;
+    if (changed() && !confirm(ui("Clear this layout and its undo history?","清空工作台與復原紀錄？"))) return;
     discard();
     render();
   };
@@ -452,7 +589,9 @@ async function mount() {
   } else void demo();
 
   let proofPairs;
-  async function inspect(i, pairs = null) {
+  let printSpec;
+  async function inspect(i, pairs = null, spec = null) {
+    printSpec = spec;
     const count = pairs ? pairs.length : plan.pages.length;
     if (i < 0 || i >= count) return;
     proofPairs = pairs;
@@ -466,34 +605,47 @@ async function mount() {
     zoom?.abort();
     zoom = new AbortController();
     const {signal} = zoom;
-    const stage = get("canvas");
-    stage.classList.toggle("two",!!pairs);
+    const stage = document.getElementById("ps-canvas");
+    stage.classList.toggle("two",!!pairs && !spec);
     stage.replaceChildren();
+    let target = stage;
+    if (spec) {
+      target = document.createElement("div");
+      target.className = "ps-paper";
+      target.style.aspectRatio = spec.width+" / "+spec.height;
+      target.style.width = "min(100%, "+(70*spec.width/spec.height)+"vh)";
+      target.style.gridTemplateColumns = "repeat("+spec.columns+",minmax(0,1fr))";
+      target.style.gridTemplateRows = "repeat("+spec.rows+",minmax(0,1fr))";
+      stage.append(target);
+    }
     try {
       await Promise.all(indices.map(async index => {
         if (index == null) {
           const blank = document.createElement("span");
           blank.textContent = ui("Blank","空白");
-          stage.append(blank);
+          target.append(blank);
           return;
         }
         const canvas = document.createElement("canvas");
-        stage.append(canvas);
-        await drawPage(sources,plan.pages[index],canvas,pairs ? 1280 : 1800,signal);
+        target.append(canvas);
+        await drawPage(sources,plan.pages[index],canvas,spec ? Math.round(1800/Math.max(spec.columns,spec.rows)) : pairs ? 1280 : 1800,signal,!!spec);
         if (!signal.aborted) canvas.dataset.painted = "yes";
       }));
     } catch {
-      if (!signal.aborted) stage.textContent = ui("Preview failed","無法預覽");
+      if (!signal.aborted) {
+        zoom.abort();
+        stage.textContent = ui("Preview failed","無法預覽");
+      }
     }
   }
   get("preview").onclick = () => inspect(plan.selection[0]);
-  get("back").onclick = () => inspect(position-1,proofPairs);
-  get("forward").onclick = () => inspect(position+1,proofPairs);
+  get("back").onclick = () => inspect(position-1,proofPairs,printSpec);
+  get("forward").onclick = () => inspect(position+1,proofPairs,printSpec);
   get("zoom").onclick = () => get("canvas").classList.toggle("zoom");
   get("close").onclick = () => view.close();
   view.onclose = () => {
     zoom?.abort();
-    proofPairs = null;
+    printSpec = proofPairs = null;
     get("canvas").classList.remove("zoom");
     get("canvas").replaceChildren();
   };
@@ -502,51 +654,68 @@ async function mount() {
     if (e.key === "ArrowRight") get("forward").click();
   };
   root.onkeydown = e => {
-    if (view.open || e.target instanceof HTMLInputElement || busy) return;
+    if (view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === "z") {
       e.preventDefault();
       get(e.shiftKey ? "redo" : "undo").click();
     }
-    if (e.key === "Delete") get("delete").click();
+    if (e.key === "Delete" && grid.contains(/** @type {Node} */ (e.target))) {
+      get("delete").click();
+      grid.children[plan.selection[0]]?.querySelector("button").focus();
+    }
   };
 
-  async function compose() {
+  async function compose(signal) {
     const pages = get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
-    return new Blob([await assemble(sources,pages,get("layout").value)], {type:"application/pdf"});
+    signal.throwIfAborted();
+    const worker = new Worker(new URL("export-worker.mjs",import.meta.url),{type:"module"});
+    try {
+      const bytes = await abortable(new Promise((resolve,reject) => {
+        worker.onmessage = event => resolve(event.data);
+        worker.onerror = worker.onmessageerror = () => reject(new Error("export"));
+        const inputs = {};
+        for (const {source} of pages) inputs[source] = {file:sources[source].file};
+        worker.postMessage({sources:inputs,pages,layout:get("layout").value});
+      }),signal);
+      if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) || !bytes.length) throw new Error("export");
+      return new Blob([bytes.buffer]).slice(bytes.byteOffset,bytes.byteOffset+bytes.length,"application/pdf");
+    } finally {
+      worker.terminate();
+    }
   }
   if (root.hasAttribute("data-local")) {
     const catalogue = window.pdfCatalogue;
     catalogue.then(data => {
       if (!data) return;
       const button = get("send");
-      window.DocResults.wire(data, {button, compose, leave() { dirty = false; }});
+      window.DocResults.wire(data, {button, compose, leave() { savedProject = undefined; dirty = false; }});
       button.hidden = false;
     });
   }
   get("export").onclick = async () => {
     const selection = get("scope").value === "selection";
+    const controller = new AbortController();
+    reading = controller;
+    const timer = setTimeout(() => controller.abort(new DOMException("Timeout","TimeoutError")),120000);
     busy = true;
     controls();
     notice(ui("Preparing PDF…","正在輸出 PDF…"));
     let failure;
     try {
-      const url = URL.createObjectURL(await compose());
-      const link = document.createElement("a");
-      link.download = get("layout").value === "pages" ? "studio.pdf" : "booklet.pdf";
-      link.href = url;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      if (!selection) dirty = false;
+      download(await compose(controller.signal),layouts.value === "pages" ? "studio.pdf" : /-[0-9]$/.test(layouts.value) ? "handout.pdf" : "booklet.pdf");
+      if (!selection && layouts.value === "pages") dirty = false;
     } catch (error) { failure = error; }
     finally {
+      clearTimeout(timer);
+      reading = null;
       busy = false;
       controls();
       if (failure) explain(failure);
     }
   };
   window.addEventListener("beforeunload", e => {
-    if (!sample && dirty) { e.preventDefault(); e.returnValue = true; }
+    if (!sample && changed()) { e.preventDefault(); e.returnValue = true; }
   });
 }
 mount().catch(() => {
