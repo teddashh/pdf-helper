@@ -143,13 +143,14 @@
       <!-- Page editor. Shown instead of the panel above for tools whose UI is
            the page itself; see app-editor.js. -->
       <section id="editor" hidden>
+        <p class="status-msg" id="ed-msg" aria-live="polite"></p>
+        <button id="ed-stop" type="button" class="btn ghost sm" data-i18n="dt.cancel" hidden>Cancel</button>
         <div class="card" id="ed-open">
           <div class="dt-drop" id="ed-drop" role="button" tabindex="0">
             <div data-i18n="ed.dropPdf">Drop a PDF here, or click to choose</div>
           </div>
           <input type="file" id="ed-picker" accept=".pdf,application/pdf" hidden />
           <input type="file" id="ed-image-picker" accept=".png,.jpg,.jpeg,.gif,.bmp,.tif,.tiff,.webp" hidden />
-          <p class="status-msg" id="ed-msg" aria-live="polite"></p>
         </div>
 
         <div class="card" id="ed-work" hidden>

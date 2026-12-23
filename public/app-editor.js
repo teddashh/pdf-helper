@@ -53,6 +53,16 @@
   let nextId = 1;
   let documentEpoch = 0;
   let imageEpoch = 0;
+  let opening;
+  let imageUpload;
+
+  function invalidate() {
+    opening?.abort();
+    imageUpload?.abort();
+    $("ed-stop").hidden = true;
+    documentEpoch++;
+    imageEpoch++;
+  }
 
   const page = () => layout.pages[at];
   const scale = () => fitScale() * ZOOM[zoom];
@@ -74,11 +84,11 @@
 
   // ---- talking to the job queue -------------------------------------------
 
-  async function submit(body) {
+  async function submit(body, signal = AbortSignal.timeout(30000)) {
     const res = await fetch(`${API}/jobs`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      signal, body: JSON.stringify(body),
     });
     const job = await res.json();
     if (!res.ok) throw new Error(job.error || res.statusText);
@@ -86,11 +96,22 @@
     return job;
   }
 
-  async function await_(id) {
+  async function waitForLayout(id, signal) {
     for (;;) {
-      await new Promise((done) => setTimeout(done, 700));
-      const res = await fetch(`${API}/jobs/${encodeURIComponent(id)}`);
+      signal.throwIfAborted();
+      await new Promise((resolve,reject) => {
+        const timer = setTimeout(() => {
+          signal.removeEventListener("abort",cancel);
+          resolve(undefined);
+        },700);
+        const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+        signal.addEventListener("abort",cancel,{once:true});
+      });
+      const res = await fetch(`${API}/jobs/${encodeURIComponent(id)}`, {
+        signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])
+      });
       const job = await res.json();
+      signal.throwIfAborted();
       if (!res.ok) throw new Error(job.error || res.statusText);
       if (job.status === "done") return job;
       if (job.status !== "queued" && job.status !== "running") {
@@ -100,11 +121,11 @@
     }
   }
 
-  async function upload(file) {
+  async function upload(file, signal) {
     const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
       method: "POST",
       headers: { "content-type": "application/octet-stream" },
-      body: file,
+      signal:AbortSignal.any([signal,AbortSignal.timeout(60000)]), body: file,
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || res.statusText);
@@ -112,19 +133,27 @@
   }
 
   async function openDocument(file, incoming = null) {
-    const epoch = ++documentEpoch;
-    imageEpoch += 1;
+    invalidate();
+    const epoch = documentEpoch;
+    const controller = new AbortController();
+    opening = controller;
+    const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(330000)]);
+    $("ed-stop").hidden = false;
+    let pending;
     try {
       say(incoming ? t("dt.nextLoading") : t("dt.uploading", { name: file.name }));
-      const uploaded = await (incoming || upload(file));
+      const uploaded = await (incoming || upload(file,signal));
+      signal.throwIfAborted();
       if (epoch !== documentEpoch) return;
       if (uploaded.kind !== "pdf") throw new Error(t("ed.pdfOnly"));
       say(t("ed.opening"));
-      const job = await submit({ tool: tool.id, op: "open", uploadIds: [uploaded.id] });
+      const job = await submit({ tool: tool.id, op: "open", uploadIds: [uploaded.id] },
+        AbortSignal.any([signal,AbortSignal.timeout(30000)]));
+      pending = job.id;
+      const done = await waitForLayout(job.id,signal);
+      pending = null;
       if (epoch !== documentEpoch) return;
-      const done = await await_(job.id);
-      if (epoch !== documentEpoch) return;
-      const res = await fetch(`${API}/jobs/${encodeURIComponent(done.id)}/files/layout.json`);
+      const res = await fetch(`${API}/jobs/${encodeURIComponent(done.id)}/files/layout.json`, {signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
       if (!res.ok) throw new Error(t("ed.openFailed"));
       const nextLayout = await res.json();
       if (epoch !== documentEpoch) return;
@@ -144,7 +173,24 @@
       $("ed-work").hidden = false;
       draw();
     } catch (e) {
-      if (epoch === documentEpoch) say(e.message);
+      if (epoch === documentEpoch) say(controller.signal.aborted ? t("dt.status.cancelled") : e.message);
+      if (pending && (signal.aborted || e.name === "TimeoutError")) {
+        try {
+          const response = await fetch(API+"/jobs/"+encodeURIComponent(pending)+"/cancel",{
+            method:"POST",signal:AbortSignal.timeout(30000)
+          });
+          if (!response.ok) throw new Error("cancel");
+        } catch {
+          if (epoch === documentEpoch) say(t("dt.cancelFailed"));
+        } finally {
+          document.dispatchEvent(new CustomEvent("doctools:job"));
+        }
+      }
+    } finally {
+      if (opening === controller) {
+        opening = null;
+        $("ed-stop").hidden = true;
+      }
     }
   }
 
@@ -180,6 +226,7 @@
       say(t("ed.nothing"));
       return;
     }
+    const epoch = documentEpoch;
     document.getElementById("ed-apply").disabled = true;
     say(t("dt.submitting"));
     try {
@@ -190,9 +237,9 @@
         uploadIds: [pdf.id, ...images.map((i) => i.id)],
         options: { items: ready.map(wire), ...(name ? { outputName: name } : {}) },
       });
-      say(t("dt.queued"));
+      if (epoch === documentEpoch) say(t("dt.queued"));
     } catch (e) {
-      say(e.message);
+      if (epoch === documentEpoch) say(e.message);
     } finally {
       document.getElementById("ed-apply").disabled = false;
     }
@@ -519,15 +566,13 @@
   }
 
   function close() {
-    documentEpoch += 1;
-    imageEpoch += 1;
+    invalidate();
     say("");
     $("editor").hidden = true;
   }
 
   function reset() {
-    documentEpoch += 1;
-    imageEpoch += 1;
+    invalidate();
     pdf = null;
     layout = null;
     jobId = null;
@@ -542,6 +587,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function wire_() {
+    $("ed-stop").onclick = () => opening?.abort();
     $("ed-drop").addEventListener("click", () => document.getElementById("ed-picker").click());
     $("ed-drop").addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
@@ -575,11 +621,13 @@
       const file = e.target.files[0];
       e.target.value = "";
       if (!file) return;
+      imageUpload?.abort();
+      imageUpload = new AbortController();
       const epoch = ++imageEpoch;
       const document = documentEpoch;
       try {
         say(t("dt.uploading", { name: file.name }));
-        const up = await upload(file);
+        const up = await upload(file,imageUpload.signal);
         if (epoch !== imageEpoch || document !== documentEpoch || !layout) return;
         if (!IMAGE_KINDS.has(up.kind)) throw new Error(t("ed.imageOnly"));
         images.push({ ...up, url: URL.createObjectURL(file) });
@@ -596,6 +644,12 @@
       const button = e.target instanceof Element && e.target.closest("[data-tool]");
       if (!(button instanceof HTMLButtonElement)) return;
       const nextMode = button.dataset.tool;
+      if (imageUpload) {
+        imageUpload.abort();
+        imageUpload = null;
+        imageEpoch++;
+        say("");
+      }
       selected = null;
       // Every visit to Picture may mean a different signature, chop or logo.
       // Ask which image to use now; the uploaded one becomes the picture placed

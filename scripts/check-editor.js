@@ -1,0 +1,53 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const {once} = require("node:events");
+const {chromium} = require("playwright");
+const {start} = require("../server");
+
+async function check() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),"editor-"));
+  const server = start(0,dir);
+  await once(server,"listening");
+  const addr = server.address();
+  assert(addr && typeof addr !== "string");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({locale:"en-US"});
+    const errors = [];
+    page.on("pageerror",error=>errors.push(error.message));
+    const url = "http://127.0.0.1:"+addr.port+"/apps/doctools";
+    await page.goto(url+"#pdf-editor");
+    await page.waitForSelector("#ed-drop");
+    const id = "dj-"+"a".repeat(32);
+    let polls = 0;
+    await page.route("**/jobs",r=>r.request().method()==="POST" ? r.fulfill({json:{id}}) : r.continue());
+    await page.route("**/jobs/"+id,r=>{
+      polls++;
+      return r.fulfill({json:{id,status:"running"}});
+    });
+    await page.route("**/jobs/"+id+"/cancel",r=>r.fulfill({json:{ok:true}}));
+    const file = "public/studio/sample.pdf";
+    const first = page.waitForResponse(r=>r.url().endsWith("/"+id));
+    await page.setInputFiles("#ed-picker",file);
+    await first;
+    assert(await page.isVisible("#ed-stop"),"Opening should have a stop control");
+    const cancel = page.waitForRequest(r=>r.url().endsWith("/"+id+"/cancel"));
+    await page.click("#ed-stop");
+    await cancel;
+    await page.unroute("**/jobs");
+    await page.setInputFiles("#ed-picker",file);
+    await page.waitForSelector("#ed-sheet img");
+    assert.equal(polls,1);
+    assert(await page.isVisible("#ed-apply"));
+    assert.deepEqual(errors,[]);
+    console.log("Editor cancellation and real document retry passed");
+  } finally {
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+}
+check().catch(error=>{console.error(error);process.exitCode=1;});
