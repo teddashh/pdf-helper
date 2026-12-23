@@ -12,8 +12,8 @@ export function navigation(doc, indices, lib) {
   });
   const names = new Map();
   const seen = new Set();
-  function readNames(node) {
-    if (!(node instanceof PDFDict) || seen.has(node) || seen.size >= 4096) return;
+  function readNames(node,depth = 0) {
+    if (!(node instanceof PDFDict) || seen.has(node) || depth > 32 || seen.size >= 4096) return;
     seen.add(node);
     const entries = field(node,"Names");
     if (entries instanceof PDFArray) {
@@ -24,7 +24,7 @@ export function navigation(doc, indices, lib) {
     }
     const kids = field(node,"Kids");
     if (kids instanceof PDFArray) {
-      for (let i=0;i<kids.size();i++) readNames(kids.lookup(i));
+      for (let i=0;i<kids.size();i++) readNames(kids.lookup(i),depth+1);
     }
   }
   readNames(field(field(doc.catalog,"Names"),"Dests"));
@@ -86,5 +86,49 @@ export function navigation(doc, indices, lib) {
       }
     });
   }
-  return {detach,reconnect};
+  // Broken PDFs can link back to a parent or a previous sibling.
+  const visited = new Set();
+  function outline(positions, node = field(field(doc.catalog,"Outlines"),"First"), depth = 0) {
+    const rows = [];
+    while (node instanceof PDFDict && !visited.has(node) && visited.size < 4096 && depth < 32) {
+      visited.add(node);
+      const child = field(node,"First");
+      const children = child ? outline(positions,child,depth+1) : [];
+      const dest = destination(node);
+      const title = field(node,"Title")?.decodeText?.();
+      if (title && dest) rows.push({title,at:positions[dest.slot],view:dest.view,children});
+      else rows.push(...children);
+      node = field(node,"Next");
+    }
+    return rows;
+  }
+  return {detach,reconnect,outline};
+}
+
+// Rebuild the navigation tree from scalar titles and new page destinations.
+// No outline dictionaries or actions from the input are copied.
+export function writeOutline(output, pages, rows, lib) {
+  if (!rows.length) return;
+  const ctx = output.context;
+  const key = lib.PDFName.of;
+  const root = ctx.register(ctx.obj({Type:"Outlines"}));
+  function write(parent, entries) {
+    const refs = entries.map(({title,at,view})=>ctx.register(ctx.obj({
+      Parent:parent, Title:lib.PDFHexString.fromText(title), Dest:[pages[at].ref,...view]
+    })));
+    let count = entries.length;
+    refs.forEach((ref,i)=>{
+      const obj = ctx.lookup(ref);
+      if (i) obj.set(key("Prev"),refs[i-1]);
+      if (i+1<refs.length) obj.set(key("Next"),refs[i+1]);
+      if (entries[i].children.length) count += write(ref,entries[i].children);
+    });
+    const obj = ctx.lookup(parent);
+    obj.set(key("First"),refs[0]);
+    obj.set(key("Last"),refs.at(-1));
+    obj.set(key("Count"),lib.PDFNumber.of(count));
+    return count;
+  }
+  write(root,rows);
+  output.catalog.set(key("Outlines"),root);
 }

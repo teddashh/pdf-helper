@@ -1,4 +1,4 @@
-import {navigation} from "./navigation.mjs";
+import {navigation, writeOutline} from "./navigation.mjs";
 import { bookletPairs, maxPages } from "./plan.mjs";
 
 const asset = path => new URL("vendor/" + path, import.meta.url).href;
@@ -71,6 +71,7 @@ export async function assemble(sources, pages, layout = "pages") {
   const {PDFDocument, PDFName, PDFNull, degrees} = lib;
   const output = await PDFDocument.create();
   const copies = new Array(pages.length);
+  const outline = [];
   const byFile = new Map();
   pages.forEach((item, at) => {
     if (!byFile.has(item.source)) byFile.set(item.source, []);
@@ -81,6 +82,7 @@ export async function assemble(sources, pages, layout = "pages") {
     const indices = positions.map(at => pages[at].index);
     const keep = new Set(indices);
     const nav = layout === "pages" ? navigation(doc,indices,lib) : null;
+    if (nav) outline.push(...nav.outline(positions));
     // copyPages follows indirect references, even to pages outside the plan.
     // On this disposable source, sever excluded leaves before copying anything.
     for (const [index,page] of doc.getPages().entries()) {
@@ -105,6 +107,7 @@ export async function assemble(sources, pages, layout = "pages") {
   }
   if (layout === "pages") {
     for (const page of copies) output.addPage(page);
+    writeOutline(output,copies,outline,lib);
   } else {
     const [width,height] = layout.startsWith("letter-") ? [792,612] : [841.89,595.28];
     for (const pair of bookletPairs(copies.length,layout.endsWith("-right"))) {

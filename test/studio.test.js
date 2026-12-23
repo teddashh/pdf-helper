@@ -285,3 +285,32 @@ test("reordered links follow retained destinations, including named destinations
   }
   assert.equal((await exportPages([0])).getPage(0).node.Annots().size(),1);
 });
+
+test("export remaps nested outline entries and drops omitted titles with cyclic siblings", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName,PDFHexString} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const input = await PDFDocument.create();
+  const ctx = input.context;
+  const pages = [input.addPage(),input.addPage(),input.addPage()];
+  const key = PDFName.of;
+  const entry = (title,index)=>ctx.register(ctx.obj({Title:PDFHexString.fromText(title),Dest:[pages[index].ref,"Fit"]}));
+  const root = entry("目錄",0);
+  const hidden = entry("Excluded",1);
+  const nested = entry("Harbour",2);
+  ctx.lookup(root).set(key("Next"),hidden);
+  ctx.lookup(root).set(key("First"),nested);
+  ctx.lookup(hidden).set(key("Next"),root);
+  input.catalog.set(key("Outlines"),ctx.obj({First:root}));
+  const file = new File([await input.save()],"index.pdf");
+  const out = await PDFDocument.load(await assemble([{file}],[2,0].map(index=>({source:0,index,angle:0}))));
+  const menu = out.catalog.lookup(key("Outlines"));
+  assert.equal(menu.lookup(key("Count")).asNumber(),2);
+  const first = menu.lookup(key("First"));
+  assert.equal(first.lookup(key("Title")).decodeText(),"目錄");
+  assert(!first.has(key("Next")));
+  assert.equal(first.lookup(key("Dest")).get(0),out.getPage(1).ref);
+  const child = first.lookup(key("First"));
+  assert.equal(child.lookup(key("Title")).decodeText(),"Harbour");
+  assert.equal(child.lookup(key("Dest")).get(0),out.getPage(0).ref);
+  assert.equal(child.lookup(key("Parent")),first);
+});
