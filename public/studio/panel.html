@@ -65,7 +65,8 @@
   </section>
   <section id="ps-spreads" hidden>
     <strong id="ps-sheets"></strong>
-    <span data-zh="雙面列印，沿短邊翻頁。小冊僅保留頁面內容，不含註解。">Print duplex, flip on the short edge. Booklets omit annotations.</span>
+    <span id="ps-binding" data-zh="雙面列印，沿短邊翻頁。小冊僅保留頁面內容，不含註解。">Print duplex, flip on the short edge. Booklets omit annotations.</span>
+    <span id="ps-handout" data-zh="講義依閱讀順序排列，輸出不含註解。">Handouts follow reading order and omit annotations.</span>
     <div id="ps-pairs"></div>
   </section>
   <div class="ps-bottom">
@@ -80,10 +81,6 @@
     </select>
     <select id="ps-layout" class="input">
       <option value="pages" data-zh="原頁面尺寸">Original size</option>
-      <option value="a4-left" data-zh="A4 小冊 · 左裝訂">A4 booklet · left</option>
-      <option value="a4-right" data-zh="A4 小冊 · 右裝訂">A4 booklet · right</option>
-      <option value="letter-left" data-zh="Letter 小冊 · 左裝訂">Letter booklet · left</option>
-      <option value="letter-right" data-zh="Letter 小冊 · 右裝訂">Letter booklet · right</option>
     </select>
     <button class="btn" id="ps-export" data-icon="export"><span data-zh="下載 PDF">Download PDF</span></button>
   </div>

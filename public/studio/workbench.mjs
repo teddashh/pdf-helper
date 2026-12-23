@@ -1,5 +1,5 @@
 import {findPages, inspectPage} from "./review.mjs";
-import { bookletPairs, PagePlan, maxPages, parseRange } from "./plan.mjs";
+import { sheetPlan, papers, handouts, PagePlan, maxPages, parseRange } from "./plan.mjs";
 import { openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
 
 import {saveProject, readProject} from "./project.mjs";
@@ -119,20 +119,42 @@ async function mount() {
   let position;
   const tiles = thumbnails(grid, i => plan.pages[i], () => sources);
 
+  const layouts = get("layout");
+  for (const paper of Object.keys(papers)) {
+    const group = document.createElement("optgroup");
+    const label = paper.startsWith("a") ? paper.toUpperCase() : paper[0].toUpperCase()+paper.slice(1);
+    group.label = label;
+    for (const style of ["left","right",...Object.keys(handouts)]) {
+      const option = document.createElement("option");
+      option.value = paper+"-"+style;
+      const side = style === "left" ? ["left","左裝訂"] : ["right","右裝訂"];
+      const labels = Object.hasOwn(handouts,style) ?
+        [style+" pages per sheet","每張 "+style+" 頁"] : ["booklet · "+side[0],"小冊 · "+side[1]];
+      option.dataset.en = label+" "+labels[0];
+      option.dataset.zh = label+" "+labels[1];
+      group.append(option);
+    }
+    layouts.append(group);
+  }
+
   function spreads() {
     const layout = get("layout").value;
     const indices = get("scope").value === "selection" ? plan.selection : plan.pages.map((_,i)=>i);
     get("spreads").hidden = layout === "pages" || !indices.length;
     if (get("spreads").hidden) return;
-    const pairs = bookletPairs(indices.length, layout.endsWith("-right"));
-    const sheets = pairs.length/2;
-    const blanks = sheets*4 - indices.length;
+    const spec = sheetPlan(indices.length,layout);
+    const {slots:pairs,booklet,columns,rows} = spec;
+    const sheets = booklet ? pairs.length/2 : pairs.length;
+    const blanks = pairs.length*columns*rows - indices.length;
+    get("binding").hidden = !booklet;
+    get("handout").hidden = booklet;
     get("sheets").textContent = ui(`${sheets} sheet(s) · ${blanks} blank(s)`,`共 ${sheets} 張紙 · 補 ${blanks} 頁空白`);
     const positions = pairs.map(pair=>pair.map(index=>index == null ? null : indices[index]));
     get("pairs").replaceChildren(...positions.map((pair,i) => {
       const side = document.createElement("button");
-      side.onclick = () => inspect(i,positions);
-      side.append(String(1+Math.floor(i/2)),i%2 ? ui(" Back"," 背") : ui(" Front"," 正"));
+      side.onclick = () => inspect(i,positions,spec);
+      if (!booklet) side.append(ui("Sheet ","第 ")+(i+1)+ui(""," 張"));
+      else side.append(String(1+Math.floor(i/2)),i%2 ? ui(" Back"," 背") : ui(" Front"," 正"));
       for (const index of pair) {
         const slot = document.createElement("b");
         slot.textContent = index == null ? ui("Blank","空白") : String(index+1);
@@ -318,6 +340,7 @@ async function mount() {
   get("dismiss").onclick = () => { get("proof").hidden = true; };
 
   function localize() {
+    layouts.querySelectorAll("option[data-en]").forEach(el=>el.textContent=el.getAttribute(ui("data-en","data-zh")));
     labels.forEach(el => el.textContent = el.getAttribute(ui("data-en","data-zh")));
     range.setAttribute("aria-label",ui("Page range","頁碼範圍"));
     get("scope").setAttribute("aria-label",ui("Pages to export","輸出範圍"));
@@ -540,7 +563,9 @@ async function mount() {
   } else void demo();
 
   let proofPairs;
-  async function inspect(i, pairs = null) {
+  let printSpec;
+  async function inspect(i, pairs = null, spec = null) {
+    printSpec = spec;
     const count = pairs ? pairs.length : plan.pages.length;
     if (i < 0 || i >= count) return;
     proofPairs = pairs;
@@ -554,20 +579,30 @@ async function mount() {
     zoom?.abort();
     zoom = new AbortController();
     const {signal} = zoom;
-    const stage = get("canvas");
-    stage.classList.toggle("two",!!pairs);
+    const stage = document.getElementById("ps-canvas");
+    stage.classList.toggle("two",!!pairs && !spec);
     stage.replaceChildren();
+    let target = stage;
+    if (spec) {
+      target = document.createElement("div");
+      target.className = "ps-paper";
+      target.style.aspectRatio = spec.width+" / "+spec.height;
+      target.style.width = "min(100%, "+(70*spec.width/spec.height)+"vh)";
+      target.style.gridTemplateColumns = "repeat("+spec.columns+",minmax(0,1fr))";
+      target.style.gridTemplateRows = "repeat("+spec.rows+",minmax(0,1fr))";
+      stage.append(target);
+    }
     try {
       await Promise.all(indices.map(async index => {
         if (index == null) {
           const blank = document.createElement("span");
           blank.textContent = ui("Blank","空白");
-          stage.append(blank);
+          target.append(blank);
           return;
         }
         const canvas = document.createElement("canvas");
-        stage.append(canvas);
-        await drawPage(sources,plan.pages[index],canvas,pairs ? 1280 : 1800,signal);
+        target.append(canvas);
+        await drawPage(sources,plan.pages[index],canvas,spec ? Math.round(1800/Math.max(spec.columns,spec.rows)) : pairs ? 1280 : 1800,signal,!!spec);
         if (!signal.aborted) canvas.dataset.painted = "yes";
       }));
     } catch {
@@ -575,13 +610,13 @@ async function mount() {
     }
   }
   get("preview").onclick = () => inspect(plan.selection[0]);
-  get("back").onclick = () => inspect(position-1,proofPairs);
-  get("forward").onclick = () => inspect(position+1,proofPairs);
+  get("back").onclick = () => inspect(position-1,proofPairs,printSpec);
+  get("forward").onclick = () => inspect(position+1,proofPairs,printSpec);
   get("zoom").onclick = () => get("canvas").classList.toggle("zoom");
   get("close").onclick = () => view.close();
   view.onclose = () => {
     zoom?.abort();
-    proofPairs = null;
+    printSpec = proofPairs = null;
     get("canvas").classList.remove("zoom");
     get("canvas").replaceChildren();
   };
@@ -636,7 +671,7 @@ async function mount() {
     notice(ui("Preparing PDF…","正在輸出 PDF…"));
     let failure;
     try {
-      download(await compose(controller.signal),get("layout").value === "pages" ? "studio.pdf" : "booklet.pdf");
+      download(await compose(controller.signal),layouts.value === "pages" ? "studio.pdf" : /-[0-9]$/.test(layouts.value) ? "handout.pdf" : "booklet.pdf");
       if (!selection) dirty = false;
     } catch (error) { failure = error; }
     finally {

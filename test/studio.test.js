@@ -341,3 +341,27 @@ test("chapter bookmarks follow pages through moves, undo, project save and PDF e
   manifest.pages[0].chapter = {};
   assert.throws(()=>PagePlan.restore(manifest,[2]));
 });
+
+test("handout and booklet plans cover each leaf once on bounded physical sheets", async () => {
+  const {sheetPlan} = await plan();
+  for (const paper of ["a4","letter","a3","legal"]) {
+    for (const style of ["left","right","2","4","6","9"]) {
+      const {slots,columns,rows,width,height} = sheetPlan(17,paper+"-"+style);
+      assert(width>0 && height>0);
+      assert(slots.every(row=>row.length===columns*rows));
+      assert.deepEqual(slots.flat().filter(i=>i!==null).sort((a,b)=>a-b), Array.from({length:17},(_,i)=>i));
+    }
+  }
+  assert.throws(()=>sheetPlan(1,"a4-0"));
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const file = new File([require("node:fs").readFileSync("public/studio/sample.pdf")],"leaf.pdf");
+  const pages = Array.from({length:6},(_,index)=>({source:0,index,angle:90}));
+  for (const [layout,count,w,h] of [["a4-4",2,595,842],["legal-right",4,1008,612],["letter-6",1,792,612],["a3-9",1,842,1191]]) {
+    const out = await PDFDocument.load(await assemble([{file}],pages,layout));
+    assert.equal(out.getPageCount(),count);
+    const page = out.getPage(0);
+    assert.deepEqual([Math.round(page.getWidth()),Math.round(page.getHeight())],[w,h]);
+    assert(page.node.Contents());
+  }
+});

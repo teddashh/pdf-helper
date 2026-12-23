@@ -1,5 +1,5 @@
 import {navigation, writeOutline} from "./navigation.mjs";
-import { bookletPairs, maxPages } from "./plan.mjs";
+import { sheetPlan, maxPages } from "./plan.mjs";
 
 const asset = path => new URL("vendor/" + path, import.meta.url).href;
 export const maxBytes = 60 * 1024 * 1024;
@@ -43,7 +43,7 @@ export async function openSource(file, signal) {
   }
 }
 
-export async function drawPage(sources, item, canvas, edge, signal) {
+export async function drawPage(sources, item, canvas, edge, signal, print = false) {
   const page = await abortable(sources[item.source].pdf.getPage(item.index + 1), signal);
   signal.throwIfAborted();
   const rotation = (page.rotate + item.angle) % 360;
@@ -53,7 +53,7 @@ export async function drawPage(sources, item, canvas, edge, signal) {
   const viewport = page.getViewport({scale:edge / longest, rotation});
   canvas.width = Math.max(1, Math.round(viewport.width));
   canvas.height = Math.max(1, Math.round(viewport.height));
-  const paint = page.render({canvas, viewport});
+  const paint = page.render({canvas, viewport,...(print ? {annotationMode:0} : {})});
   const cancel = () => paint.cancel();
   signal.addEventListener("abort", cancel, {once:true});
   try {
@@ -112,8 +112,10 @@ export async function assemble(sources, pages, layout = "pages") {
     });
     writeOutline(output,copies,outline.sort((a,b)=>a.at-b.at),lib);
   } else {
-    const [width,height] = layout.startsWith("letter-") ? [792,612] : [841.89,595.28];
-    for (const pair of bookletPairs(copies.length,layout.endsWith("-right"))) {
+    const {width,height,slots,columns,rows} = sheetPlan(copies.length,layout);
+    const cellW = width/columns;
+    const cellH = height/rows;
+    for (const pair of slots) {
       const sheet = output.addPage([width,height]);
       for (const [slot,index] of pair.entries()) {
         if (index == null || !copies[index].node.Contents()) continue;
@@ -126,11 +128,11 @@ export async function assemble(sources, pages, layout = "pages") {
         // lower-left corner back into the centred half-sheet before drawing.
         const angle = (page.getRotation().angle % 360 + 360) % 360;
         const [w,h] = angle % 180 ? [art.height,art.width] : [art.width,art.height];
-        const scale = Math.min(width/2/w,height/h);
+        const scale = Math.min(cellW/w,cellH/h);
         if (!Number.isFinite(scale) || scale <= 0) throw new Error("page");
         sheet.drawPage(art,{
-          x: slot*width/2 + (width/2-w*scale)/2 + (angle >= 180 ? w*scale : 0),
-          y: (height-h*scale)/2 + (angle === 90 || angle === 180 ? h*scale : 0),
+          x: (slot%columns)*cellW + (cellW-w*scale)/2 + (angle >= 180 ? w*scale : 0),
+          y: (rows-1-Math.floor(slot/columns))*cellH + (cellH-h*scale)/2 + (angle === 90 || angle === 180 ? h*scale : 0),
           xScale:scale, yScale:scale, rotate:degrees(-angle)
         });
       }

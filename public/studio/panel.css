@@ -122,3 +122,11 @@
 #ps-index { display:flex; gap:6px; flex-wrap:wrap; max-height:160px; overflow:auto }
 #studio #ps-index button { max-width:100%; overflow-wrap:anywhere; background:var(--tm-bg); color:var(--tm-purple-deep) }
 .sheet.chapter .ps-thumb::after { content:""; position:absolute; right:10px; top:0; width:16px; height:25px; background:var(--accent); clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%) }
+#studio #ps-pairs button { max-width:100%; flex-wrap:wrap }
+#studio #ps-pairs b { width:32px; height:38px }
+#ps-view .ps-tools { flex-wrap:wrap }
+#ps-page { overflow-wrap:anywhere }
+.ps-paper { display:grid; margin:auto; background:white; box-shadow:var(--paper-shadow) }
+#ps-canvas .ps-paper canvas { width:100%; height:100%; object-fit:contain; max-height:none; box-shadow:none }
+.ps-paper span { color:var(--tm-muted); margin:auto; font-size:11px }
+#ps-canvas.zoom .ps-paper { min-width:1200px }

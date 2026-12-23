@@ -152,3 +152,21 @@ export function bookletPairs(count, right) {
     return (side % 2 === 1) !== right ? pair.reverse() : pair;
   });
 }
+
+export const papers = {a4:[595.28,841.89],a3:[841.89,1190.55],letter:[612,792],legal:[612,1008]};
+export const handouts = {2:[2,1],4:[2,2],6:[3,2],9:[3,3]};
+
+export function sheetPlan(count, layout) {
+  const [size,style,extra] = layout.split("-");
+  const booklet = style === "left" || style === "right";
+  if (!Number.isInteger(count) || count < 1 || count > maxPages || extra !== undefined ||
+      !Object.hasOwn(papers,size) || (!booklet && !Object.hasOwn(handouts,style))) throw new RangeError("layout");
+  const [columns,rows] = booklet ? [2,1] : handouts[style];
+  const [short,long] = papers[size];
+  const [width,height] = columns > rows ? [long,short] : [short,long];
+  const cells = columns*rows;
+  const slots = booklet ? bookletPairs(count,style==="right") :
+    Array.from({length:Math.ceil(count/cells)},(_,i)=>Array.from({length:cells},(_,j)=>
+      i*cells+j < count ? i*cells+j : null));
+  return {columns,rows,width,height,booklet,slots};
+}

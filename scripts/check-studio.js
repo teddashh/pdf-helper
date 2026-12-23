@@ -125,6 +125,16 @@ async function checkStudio() {
     const booklet = await PDFDocument.load(fs.readFileSync(await (await imposition).path()));
     assert.equal(booklet.getPageCount(),6);
     assert.equal(booklet.getPage(0).getWidth(),792);
+    await page.selectOption("#ps-layout","a4-9");
+    assert.equal(await page.locator("#ps-pairs button").count(),2);
+    await page.click("#ps-pairs button:last-child");
+    await page.waitForFunction(()=>globalThis.document.querySelectorAll(".ps-paper canvas[data-painted]").length===3);
+    assert.equal(await page.locator(".ps-paper span").count(),6);
+    await page.keyboard.press("Escape");
+    const handout = page.waitForEvent("download");
+    await click("export");
+    const sheets = await PDFDocument.load(fs.readFileSync(await (await handout).path()));
+    assert.equal(sheets.getPageCount(),2);
     await page.selectOption("#ps-layout","pages");
     page.once("dialog",dialog=>dialog.accept());
     const saved = page.waitForEvent("download");
