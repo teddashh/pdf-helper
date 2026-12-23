@@ -42,6 +42,25 @@ async function check() {
     await page.waitForSelector("#ed-sheet img");
     assert.equal(polls,1);
     assert(await page.isVisible("#ed-apply"));
+    const draw = async (finish,other = false) => {
+      await page.click('[data-tool="rect"]');
+      await page.evaluate(({finish,other})=>{
+        const sheet = globalThis.document.querySelector("#ed-sheet");
+        const box = sheet.getBoundingClientRect();
+        const fire=(name,offset,id=7)=>sheet.ownerDocument.getElementById("ed-sheet").dispatchEvent(
+          new globalThis.PointerEvent(name,{bubbles:true,cancelable:true,pointerId:id,isPrimary:true,
+            clientX:box.left+offset,clientY:box.top+offset}));
+        fire("pointerdown",10);
+        fire("pointermove",90);
+        if (other) fire("pointerup",95,11);
+        fire(finish,95);
+        fire("pointermove",140);
+      },{finish,other});
+    };
+    await draw("pointercancel",true);
+    assert.equal(await page.locator(".ed-item").count(),0,"Cancelled marks must be rolled back");
+    await draw("pointerup");
+    assert.equal(await page.locator(".ed-item").count(),1);
     assert.deepEqual(errors,[]);
     console.log("Editor cancellation and real document retry passed");
   } finally {

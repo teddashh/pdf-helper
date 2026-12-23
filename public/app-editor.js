@@ -55,8 +55,10 @@
   let imageEpoch = 0;
   let opening;
   let imageUpload;
+  let cancelDrag;
 
   function invalidate() {
+    cancelDrag?.();
     opening?.abort();
     imageUpload?.abort();
     $("ed-stop").hidden = true;
@@ -321,13 +323,13 @@
     // The text already on the page is only reachable with the select tool —
     // otherwise it would swallow every drag meant for the page itself.
     if (mode === "select") {
-      for (const span of sheet.text) {
+      for (const [index,span] of sheet.text.entries()) {
         const hit = document.createElement("div");
         hit.className = "ed-span";
         hit.style.cssText =
           `left:${span.x * s}px;top:${span.y * s}px;width:${span.w * s}px;height:${span.h * s}px`;
         hit.title = t("ed.replaceHint");
-        hit.dataset.span = sheet.text.indexOf(span);
+        hit.dataset.span = String(index);
         holder.appendChild(hit);
       }
     }
@@ -435,7 +437,18 @@
     }
   }
 
+  function snapshot() {
+    return {items:items.map(item=>({...item})),at,selected};
+  }
+
+  function restore(state) {
+    ({items,at,selected} = state);
+    mode = "select";
+    draw();
+  }
+
   function onDown(event) {
+    if (cancelDrag || event.button !== 0 || !event.isPrimary) return;
     const sheet = $("ed-sheet");
     if (!sheet || !sheet.contains(event.target)) return;
 
@@ -448,6 +461,7 @@
       return;
     }
 
+    const before = snapshot();
     let item = null;
     let kind = null;
     let start = at_(event);
@@ -481,7 +495,18 @@
     // The drag is followed on the window, not on the page: redrawing replaces
     // the page element, so listeners left on it would be thrown away with it
     // after the very first movement.
+    const drag = new AbortController();
+    const options = { signal:drag.signal };
+    function finish() {
+      drag.abort();
+      cancelDrag = null;
+    }
+    cancelDrag = () => {
+      finish();
+      restore(before);
+    };
     const move = (e) => {
+      if (event.pointerId !== e.pointerId) return;
       const now = at_(e);
       if (kind === "draw") sizeTo(item, start, now);
       else if (kind === "move") {
@@ -507,8 +532,8 @@
     };
 
     const up = (e) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      if (event.pointerId !== e.pointerId) return;
+      finish();
       const now = at_(e);
       const s = scale();
       if (kind === "draw" && Math.hypot(now.x - start.x, now.y - start.y) * s < CLICK_PX) {
@@ -529,8 +554,12 @@
       }
     };
 
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move, options);
+    window.addEventListener("pointerup", up, options);
+    window.addEventListener("pointercancel", e=>{
+      if (event.pointerId === e.pointerId) cancelDrag?.();
+    },options);
+    window.addEventListener("blur",cancelDrag,options);
   }
 
   // ---- wiring -------------------------------------------------------------
@@ -696,6 +725,10 @@
 
     document.addEventListener("keydown", (e) => {
       if ($("editor").hidden || !layout) return;
+      if (cancelDrag) {
+        if (e.key === "Escape") cancelDrag();
+        return;
+      }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
       if ((e.key === "Delete" || e.key === "Backspace") && selected != null && !typing) {
         e.preventDefault();
