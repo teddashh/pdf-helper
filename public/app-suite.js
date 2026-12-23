@@ -86,6 +86,8 @@
       return;
     }
     render();
+    window.addEventListener("pdf-language", render);
+    return catalogue;
   }
 
   document.getElementById("suite-q").addEventListener("input", (e) => {
@@ -93,5 +95,5 @@
     query = e.target.value.trim().toLowerCase();
     render();
   });
-  load();
+  window.pdfCatalogue = load();
 })();

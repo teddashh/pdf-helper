@@ -5,7 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PDF tools · PDF Helper</title>
     <link rel="stylesheet" href="/teams.css?v=2026-08-21a" />
+    <link rel="stylesheet" href="/studio/panel.css">
+    <link rel="stylesheet" href="/result-actions.css">
+    <script src="/result-actions.js" defer></script>
+    <script type="module" src="/studio/workbench.mjs"></script>
     <style>
+      .wrap { max-width:1240px }
+      .greeting h1 { font-size:21px }
+
       .suite-search { margin: 20px 0 }
       .suite-search input {
         width: 100%; max-width: 560px; padding: 10px 13px; font: inherit;
@@ -56,7 +63,8 @@
       <button class="lang-chip" id="lang" type="button">中文</button>
     </div>
 
-    <main class="wrap">
+    <section id="studio" data-local></section>
+    <main class="wrap" id="tools">
       <section class="greeting">
         <h1 id="suite-name">PDF tools</h1>
         <p class="hint" id="suite-desc"></p>
@@ -67,6 +75,7 @@
       </div>
 
       <div id="suite-body"></div>
+      <footer><a href="https://github.com/teddashh/pdf-helper/tree/v1.0.0" rel="noreferrer" target="_blank" data-i18n="brand.source">Source code · AGPL-3.0</a></footer>
     </main>
 
     <script src="/i18n.js?v=2026-08-21a"></script>

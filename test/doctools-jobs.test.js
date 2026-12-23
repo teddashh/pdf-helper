@@ -319,3 +319,73 @@ test("rejects an unknown lane and an anonymous submitter", async (t) => {
   assert.throws(() => q.submit({ owner: "a@example.com", tool: "demo", lane: "gpu" }), /unknown lane/);
   assert.throws(() => q.submit({ owner: "", tool: "demo" }), (e) => e.statusCode === 401);
 });
+
+test("reopening existing history indexes pending counts and ordered lane picks without changing rows", t => {
+  const directory = tmpDir();
+  const runner = async () => ({});
+  const first = new JobQueue({ directory, runner });
+  first.db.exec(`
+    DROP INDEX IF EXISTS jobs_pending_owner;
+    DROP INDEX IF EXISTS jobs_queued_lane;
+    INSERT INTO jobs (id, owner, tool, status, created_at, result)
+    VALUES ('archive', 'alex', 'pdf-merge', 'done', 1, '{"files":[]}');
+  `);
+  const archived = first.list("alex");
+  first.close();
+
+  const q = new JobQueue({ directory, runner });
+  t.after(() => {
+    q.close();
+    fs.rmSync(directory, { recursive: true });
+  });
+  assert.deepStrictEqual(q.list("alex"), archived);
+  const plan = sql => q.db.prepare("EXPLAIN QUERY PLAN " + sql).all().map(r => r.detail).join(" ");
+  const admission = plan("SELECT COUNT(*) FROM jobs WHERE owner = ? AND status IN ('queued','running')");
+  const pick = plan("SELECT * FROM jobs WHERE lane = ? AND status = 'queued' ORDER BY created_at LIMIT ?");
+  assert.match(admission, /jobs_pending_owner/);
+  assert.match(pick, /jobs_queued_lane/);
+  assert.doesNotMatch(pick, /TEMP B-TREE/);
+});
+
+test("expiry waits for a cancelled worker to release its job directory", async t => {
+  const directory = tmpDir();
+  const teardown = deferred();
+  const started = deferred();
+  const q = new JobQueue({ directory, runner: () => {
+    started.resolve();
+    return teardown.promise;
+  } });
+  t.after(() => {
+    teardown.resolve();
+    q.close();
+    fs.rmSync(directory, { recursive: true });
+  });
+  const { id } = q.submit({ owner: "alex", tool: "demo" });
+  await started.promise;
+  q.cancel(id, "alex");
+  const expired = Date.now() + 8 * 86400000;
+  assert.strictEqual(q.sweep(expired), 0);
+  assert.ok(fs.existsSync(q.jobDir(id)));
+  assert.strictEqual(q.get(id, "alex").status, "cancelled");
+  teardown.resolve();
+  await until(() => !q.running.has(id));
+  assert.strictEqual(q.sweep(expired), 1);
+  assert.ok(!fs.existsSync(q.jobDir(id)));
+});
+
+test("a malformed expired row cannot select another directory for cleanup", t => {
+  const directory = tmpDir();
+  const q = new JobQueue({ directory, runner: async () => ({}) });
+  t.after(() => {
+    q.close();
+    fs.rmSync(directory, { recursive: true });
+  });
+  const unrelated = path.join(directory, "uploads");
+  fs.mkdirSync(unrelated);
+  q.db.prepare("INSERT INTO jobs (id, owner, tool, status, created_at, finished_at) VALUES (?, ?, ?, 'done', 1, 2)")
+    .run("../uploads", "alex", "demo");
+  assert.strictEqual(q.sweep(), 1);
+  assert.ok(fs.existsSync(unrelated));
+  assert.deepStrictEqual(q.list("alex"), []);
+  assert.throws(() => q.jobDir("../uploads"), err => err.statusCode === 404);
+});

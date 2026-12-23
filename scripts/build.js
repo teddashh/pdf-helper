@@ -7,13 +7,20 @@ const { execFileSync } = require("node:child_process");
 const { TOOLS, catalogue } = require("../lib/doctools/registry");
 const { resolvePython, PY_DIR } = require("../lib/doctools/python");
 
-const files = fs.readdirSync("public");
+const files = fs.readdirSync("public").filter(name => fs.statSync(path.join("public", name)).isFile());
+const studio = fs.readdirSync("public/studio", { recursive: true, encoding: "utf8" })
+  .map(file => path.join("public/studio", file)).filter(file => fs.statSync(file).isFile());
+for (const file of studio.filter(file => file.endsWith(".mjs") && !file.includes("vendor"))) {
+  execFileSync(process.execPath, ["--check", file]);
+}
+const total = studio.reduce((n, file) => n + fs.statSync(file).size, 0);
+console.log("Studio including browser engines and language assets:", total, "bytes");
 for (const name of files) {
   const source = fs.readFileSync(path.join("public", name), "utf8");
   if (name.endsWith(".js")) new vm.Script(source, { filename: name });
   if (name.endsWith(".html")) {
-    for (const [, asset] of source.matchAll(/(?:src|href)="\/([^"?]+\.(?:css|js))/g)) {
-      assert(files.includes(asset), asset);
+    for (const [, asset] of source.matchAll(/(?:src|href)="\/([^"?]+\.(?:css|m?js))/g)) {
+      assert(files.includes(asset) || studio.includes(path.join("public",asset)), asset);
     }
   }
 }

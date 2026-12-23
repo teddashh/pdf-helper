@@ -45,7 +45,7 @@
   let catalogue = { categories: [], tools: [] };
   let current = null; // the open tool
   let staged = []; // uploads for the open tool: { id, name, bytes }
-  let pollTimer = null;
+  let submitting = false;
   const reportOpen = new Map(); // job id -> whether the user expanded its report
 
   // ---- option form -------------------------------------------------------
@@ -293,7 +293,13 @@
   // Show whichever tool the URL names. A hash that matches nothing — a stale
   // bookmark, or a tool that isn't built yet — sends the reader back to the
   // portal rather than leaving them on an empty page.
-  function openFromHash() {
+  async function loadUpload(id, signal = AbortSignal.timeout(30000)) {
+    const res = await fetch(API + "/uploads/" + encodeURIComponent(id), {signal});
+    if (!res.ok) throw new Error(t(res.status === 404 ? "dt.nextMissing" : "dt.nextFailed"));
+    return res.json();
+  }
+
+  function openFromHash(uploadId = "") {
     let id;
     try {
       id = decodeURIComponent(location.hash.replace(/^#/, ""));
@@ -301,6 +307,7 @@
       id = "invalid-bookmark";
     }
     current = catalogue.tools.find((x) => x.id === id && x.ready) || null;
+    uploads.reset();
     staged = [];
     // Defaults for the new tool must not be inferred from fields left in the
     // DOM by the old hash (several tools deliberately reuse keys like mode).
@@ -308,7 +315,7 @@
     // A tool may bring its own interface instead of the form-and-run panel.
     const custom = current && current.ui === "editor";
     if (window.DocEditor) {
-      if (custom) window.DocEditor.open(current);
+      if (custom) window.DocEditor.open(current, uploadId ? loadUpload(uploadId) : undefined);
       else window.DocEditor.close();
     }
     $("panel").hidden = !current || custom;
@@ -338,7 +345,7 @@
     $("limits").innerHTML = limits
       .map((l) => `<li class="${l.level === "blocked" ? "blocked" : ""}">${esc(label(l))}</li>`)
       .join("");
-    document.getElementById("run").disabled = stopped;
+    uploads.update();
 
     // Some tools work on text typed into the form and take no files at all,
     // so they get no drop zone to leave sitting there unusable.
@@ -356,6 +363,7 @@
     $("msg").textContent = "";
     renderFiles();
     renderOptions();
+    if (uploadId && takesFiles) uploads.enqueue([], uploadId);
   }
 
   function renderFiles() {
@@ -376,8 +384,13 @@
       .join("");
   }
 
-  async function addFiles(list) {
-    const incoming = [...list];
+  const uploads = window.DocResults.wireUploads(addFiles, () =>
+    !submitting && current && !current.limits?.some(limit => limit.level === "blocked"));
+
+  async function addFiles(list, uploadId, signal) {
+    if (!current) return;
+    const input = staged;
+    const incoming = uploadId ? [null] : [...list];
     const notices = [];
     const errors = [];
     if (!current.multiple && incoming.length > 1) {
@@ -385,15 +398,22 @@
       notices.push(t("dt.oneFileOnly"));
     }
     for (const file of incoming) {
-      $("msg").textContent = t("dt.uploading", { name: file.name });
+      $("msg").textContent = uploadId ? t("dt.nextLoading") : t("dt.uploading", { name: file.name });
       try {
-        const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
-          method: "POST",
-          headers: { "content-type": "application/octet-stream" },
-          body: file,
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error || res.statusText);
+        let body;
+        if (uploadId) {
+          body = await loadUpload(uploadId, AbortSignal.any([signal, AbortSignal.timeout(30000)]));
+        } else {
+          const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
+            method: "POST",
+            headers: { "content-type": "application/octet-stream" },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+            body: file,
+          });
+          body = await res.json();
+          if (!res.ok) throw new Error(body.error || res.statusText);
+        }
+        if (staged !== input) return;
         if (!current.accepts.includes(body.kind)) {
           // This message already identifies the file.  Keep it out of the
           // generic catch below, which prefixes upload/transport failures with
@@ -408,7 +428,8 @@
           staged.push(body);
         }
       } catch (e) {
-        errors.push(`${file.name}: ${e.message}`);
+        if (staged !== input) return;
+        errors.push(uploadId ? e.message : `${file.name}: ${e.message}`);
       }
     }
     renderFiles();
@@ -440,6 +461,7 @@
   }
 
   async function run() {
+    if (document.getElementById("run").disabled) return;
     if (!staged.length && current.accepts.length) {
       $("msg").textContent = t("dt.pickFirst");
       return;
@@ -453,7 +475,8 @@
       $("msg").textContent = invalid;
       return;
     }
-    document.getElementById("run").disabled = true;
+    submitting = true;
+    uploads.update();
     $("msg").textContent = t("dt.submitting");
     try {
       const res = await fetch(`${API}/jobs`, {
@@ -475,7 +498,8 @@
     } catch (e) {
       $("msg").textContent = e.message;
     } finally {
-      document.getElementById("run").disabled = false;
+      submitting = false;
+      uploads.update();
     }
   }
 
@@ -532,14 +556,7 @@
     const name = tool ? label(tool) : job.tool;
     const state = t("dt.status." + job.status);
     const busy = job.status === "queued" || job.status === "running";
-    const produced = (job.result && job.result.files) || [];
-    const files = produced
-      .map(
-        (f) =>
-          `<a class="btn ghost sm" href="${API}/jobs/${encodeURIComponent(job.id)}/files/` +
-          `${encodeURIComponent(f.name)}" download>⭳ ${esc(f.name)}</a>`
-      )
-      .join("");
+    const files = window.DocResults.files(job, esc);
     return (
       `<div class="dt-job"><div class="grow">` +
       `<b>${esc(name)}</b>` +
@@ -549,7 +566,7 @@
       (job.error ? `<div class="hint" style="color:#c4314b">${esc(job.error)}</div>` : "") +
       (busy ? `<div class="dt-bar"><i style="width:${job.percent || 0}%"></i></div>` : "") +
       (files ? `<div class="dt-out">${files}</div>` : "") +
-      (job.result && job.result.report ? reportHtml(job, produced.length > 0, !!tool?.reportPrimary) : "") +
+      (job.result && job.result.report ? reportHtml(job, !!files, !!tool?.reportPrimary) : "") +
       `</div>` +
       `<span class="dt-st ${esc(job.status)}">${esc(state)}</span>` +
       (busy
@@ -559,32 +576,12 @@
     );
   }
 
-  async function refreshJobs() {
-    let jobs = [];
-    try {
-      const res = await fetch(`${API}/jobs`);
-      if (!res.ok) throw new Error(String(res.status));
-      jobs = (await res.json()).jobs || [];
-    } catch {
-      $("jobs").innerHTML = `<p class="empty">${esc(t("dt.jobsOffline"))}</p>`;
-      clearTimeout(pollTimer);
-      pollTimer = setTimeout(refreshJobs, 3000);
-      return;
-    }
-    $("jobs").innerHTML = jobs.length
-      ? jobs.map(jobHtml).join("")
-      : `<p class="empty">${esc(t("dt.noJobs"))}</p>`;
-
-    // Only poll while something is actually moving.
-    const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
-    clearTimeout(pollTimer);
-    if (busy) pollTimer = setTimeout(refreshJobs, 1200);
-  }
+  const refreshJobs = window.DocResults.watchJobs(jobHtml);
 
   // ---- wiring ------------------------------------------------------------
 
   document.getElementById("run").addEventListener("click", run);
-  window.addEventListener("hashchange", openFromHash);
+  window.addEventListener("hashchange", () => openFromHash());
   // A tool with its own interface submits its own jobs; the list below is
   // still where they show up.
   document.addEventListener("doctools:job", refreshJobs);
@@ -616,52 +613,25 @@
     true
   );
 
-  $("jobs").addEventListener("click", async (e) => {
-    const button = e.target instanceof Element && e.target.closest("[data-cancel]");
-    if (!(button instanceof HTMLButtonElement)) return;
-    button.disabled = true;
-    await fetch(`${API}/jobs/${encodeURIComponent(button.dataset.cancel)}/cancel`, { method: "POST" });
-    refreshJobs();
-  });
-
-  $("drop").addEventListener("click", () => document.getElementById("picker").click());
-  $("drop").addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    document.getElementById("picker").click();
-  });
-  document.getElementById("picker").addEventListener("change", (e) => {
-    if (!(e.target instanceof HTMLInputElement)) return;
-    addFiles([...e.target.files]);
-    e.target.value = "";
-  });
-  for (const type of ["dragenter", "dragover"]) {
-    $("drop").addEventListener(type, (e) => {
-      e.preventDefault();
-      $("drop").classList.add("over");
-    });
-  }
-  for (const type of ["dragleave", "drop"]) {
-    $("drop").addEventListener(type, (e) => {
-      e.preventDefault();
-      $("drop").classList.remove("over");
-    });
-  }
-  $("drop").addEventListener("drop", (e) => {
-    if (e.dataTransfer && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]);
-  });
 
   (async function start() {
     try {
-      const res = await fetch(`${API}/catalogue`);
+      const res = await fetch(`${API}/catalogue`, {signal:AbortSignal.timeout(30000)});
       if (!res.ok) throw new Error(String(res.status));
       catalogue = await res.json();
+      window.DocResults.wire(catalogue);
     } catch {
       $("no-tool").hidden = false;
       $("no-tool").textContent = t("dt.loadError");
       return;
     }
-    openFromHash();
+    const url = new URL(location.href);
+    const uploadId = url.searchParams.get("upload");
+    if (uploadId !== null) {
+      url.searchParams.delete("upload");
+      history.replaceState(history.state, "", url);
+    }
+    openFromHash(uploadId || "");
     refreshJobs();
   })();
 })();

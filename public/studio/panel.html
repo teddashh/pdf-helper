@@ -1,0 +1,92 @@
+<div class="ps-head">
+  <div><h1 data-zh="頁面工作台">Page Studio</h1>
+    <p data-zh="拖入多份 PDF，按一下選頁，拖曳調整順序。編輯與下載都在此瀏覽器完成。">Drop in PDFs, click to select pages and drag to reorder. Edit and download in your browser.</p>
+  </div>
+  <div class="ps-open"><input id="ps-files" type="file" accept="application/pdf,.pdf" multiple hidden>
+    <button class="btn" id="ps-add" data-icon="add"><span data-zh="加入 PDF">Add PDFs</span></button>
+    <button id="ps-reset" data-zh="清空">Clear</button>
+  </div>
+</div>
+<div class="ps-board">
+  <div class="ps-tools">
+    <strong id="ps-title" dir="auto"></strong>
+    <span id="ps-sample" data-zh="互動範例">Try this sample</span>
+    <span id="ps-count"></span>
+    <div class="ps-line"></div>
+    <div class="ps-actions">
+      <button id="ps-undo" data-icon="undo"><span data-zh="復原">Undo</span></button>
+      <button id="ps-redo" data-icon="redo"><span data-zh="重做">Redo</span></button>
+      <button id="ps-preview" data-icon="preview"><span data-zh="放大">Inspect</span></button>
+    </div>
+  </div>
+  <div id="ps-grid" tabindex="0" role="group"></div>
+  <div class="ps-tools ps-controls">
+    <button id="ps-all" data-icon="all"><span data-zh="全選">All</span></button>
+    <input class="input" id="ps-range" placeholder="1, 3-6" autocomplete="off">
+    <button id="ps-select" data-icon="check"><span data-zh="選頁">Select</span></button>
+    <div class="ps-line"></div>
+    <button id="ps-prev" data-icon="prev"><span data-zh="前移">Earlier</span></button>
+    <button id="ps-next" data-icon="next"><span data-zh="後移">Later</span></button>
+    <button id="ps-turn" data-icon="turn"><span data-zh="旋轉">Rotate</span></button>
+    <button id="ps-copy" data-icon="copy"><span data-zh="複製">Duplicate</span></button>
+    <button id="ps-reverse" data-icon="reverse"><span data-zh="反序">Reverse</span></button>
+    <button id="ps-delete" data-icon="delete"><span data-zh="移除">Remove</span></button>
+  </div>
+  <div class="ps-tools ps-review" id="ps-stacks" hidden>
+    <strong data-zh="雙面掃描">Duplex scans</strong>
+    <span id="ps-order" dir="auto"></span>
+    <label><input type="checkbox" id="ps-backs"> <span data-zh="背面為反序掃描">Backs scanned in reverse</span></label>
+    <button id="ps-weave" data-zh="交錯合併正反面">Interleave fronts and backs</button>
+  </div>
+  <div class="ps-tools ps-review">
+    <input type="search" id="ps-find" class="input" data-hint="Search page text">
+    <button id="ps-search" data-icon="preview"><span data-zh="找頁">Find pages</span></button>
+    <button id="ps-audit"><span data-zh="檢查空白與重複頁">Check blanks &amp; duplicates</span></button>
+    <button id="ps-stop" hidden data-zh="停止檢查">Stop</button>
+  </div>
+  <section id="ps-proof" hidden>
+    <p id="ps-proof-hint"></p>
+    <div id="ps-proof-list"></div>
+    <button id="ps-pick" data-zh="選取符合頁面">Select matches</button>
+    <button id="ps-dismiss" data-zh="關閉">Close</button>
+  </section>
+  <section id="ps-spreads" hidden>
+    <strong id="ps-sheets"></strong>
+    <span data-zh="雙面列印，沿短邊翻頁。小冊僅保留頁面內容，不含註解。">Print duplex, flip on the short edge. Booklets omit annotations.</span>
+    <div id="ps-pairs"></div>
+  </section>
+  <div class="ps-bottom">
+    <span id="ps-status" role="status" aria-live="polite"></span>
+    <button id="ps-cancel" hidden data-zh="取消">Cancel</button>
+    <button id="ps-demo" hidden data-zh="開啟範例">Open sample</button>
+    <div class="ps-line"></div>
+    <button id="ps-send" hidden data-zh="接著處理 →">Continue with →</button>
+    <select id="ps-scope" class="input">
+      <option value="all" data-zh="完整文件">All pages</option>
+      <option value="selection" data-zh="只匯出選取頁">Selection only</option>
+    </select>
+    <select id="ps-layout" class="input">
+      <option value="pages" data-zh="原頁面尺寸">Original size</option>
+      <option value="a4-left" data-zh="A4 小冊 · 左裝訂">A4 booklet · left</option>
+      <option value="a4-right" data-zh="A4 小冊 · 右裝訂">A4 booklet · right</option>
+      <option value="letter-left" data-zh="Letter 小冊 · 左裝訂">Letter booklet · left</option>
+      <option value="letter-right" data-zh="Letter 小冊 · 右裝訂">Letter booklet · right</option>
+    </select>
+    <button class="btn" id="ps-export" data-icon="export"><span data-zh="下載 PDF">Download PDF</span></button>
+  </div>
+</div>
+<div class="ps-help">
+  <span data-zh="加入檔案會取代範例。按 Shift 連選，或按縮圖左上角逐頁勾選。">Adding files replaces the sample. Shift-click a range or use the corner checkboxes.</span>
+  <details><summary data-zh="輸出說明">File details</summary><p data-zh="最多 12 份 PDF，合計 60 MiB、500 頁。輸出保留頁面內容，書籤、內部連結、數位簽章可能失效。請用專用工具處理密碼與表單。">Up to 12 PDFs, 60 MiB and 500 pages total. Export creates a new document from page content. Bookmarks, internal links and digital signatures may be lost. Use dedicated tools for encrypted PDFs and forms.</p></details>
+</div>
+<dialog id="ps-view">
+  <div class="ps-tools">
+    <button id="ps-back" data-icon="prev"><span data-zh="上頁">Previous</span></button>
+    <b id="ps-page"></b>
+    <button id="ps-forward" data-icon="next"><span data-zh="下頁">Next</span></button>
+    <div class="ps-line"></div>
+    <button id="ps-zoom" data-icon="preview"><span data-zh="縮放">Zoom</span></button>
+    <button id="ps-close" data-icon="close"><span data-zh="關閉">Close</span></button>
+  </div>
+  <div id="ps-canvas"></div>
+</dialog>

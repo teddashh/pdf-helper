@@ -94,7 +94,7 @@
   let catalogue = { suites: [], tools: [] };
   let staged = []; // uploads: { id, name, kind, bytes }
   let chosen = ""; // the output format, once picked
-  let pollTimer = null;
+  let submitting = false;
 
   const toolOf = (route) => catalogue.tools.find((x) => x.id === route.tool);
   const family = () => (staged.length ? FAMILY[staged[0].kind] : "");
@@ -324,12 +324,19 @@
       return;
     }
     $("formats").innerHTML = available.map(formatCard).join("");
-    document.getElementById("run").disabled = !route();
+    uploads.update();
     renderOptions();
   }
 
-  async function addFiles(list) {
+  const uploads = window.DocResults.wireUploads(addFiles, () => !submitting && !!route() && !unavailable(route()));
+
+  async function addFiles(list, _id, signal) {
     const incoming = [...list];
+    if (!catalogue.tools.length) {
+      $("msg").textContent = t("dt.nextLoading");
+      await (loading ??= load());
+      if (!catalogue.tools.length) return;
+    }
     const notices = [];
     const errors = [];
     for (const file of incoming) {
@@ -339,6 +346,7 @@
         const res = await fetch(`${API}/uploads?name=${encodeURIComponent(file.name)}`, {
           method: "POST",
           headers: { "content-type": "application/octet-stream" },
+          signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
           body: file,
         });
         const body = await res.json();
@@ -375,6 +383,7 @@
   }
 
   async function run() {
+    if (document.getElementById("run").disabled) return;
     if (!staged.length) {
       $("msg").textContent = t("dt.pickFirst");
       return;
@@ -388,7 +397,8 @@
       $("msg").textContent = invalid;
       return;
     }
-    document.getElementById("run").disabled = true;
+    submitting = true;
+    uploads.update();
     $("msg").textContent = t("dt.submitting");
     try {
       const res = await fetch(`${API}/jobs`, {
@@ -410,7 +420,8 @@
     } catch (e) {
       $("msg").textContent = e.message;
     } finally {
-      document.getElementById("run").disabled = false;
+      submitting = false;
+      uploads.update();
     }
   }
 
@@ -419,13 +430,7 @@
   function jobHtml(job) {
     const tool = catalogue.tools.find((x) => x.id === job.tool);
     const busy = job.status === "queued" || job.status === "running";
-    const files = ((job.result && job.result.files) || [])
-      .map(
-        (f) =>
-          `<a class="btn ghost sm" href="${API}/jobs/${encodeURIComponent(job.id)}/files/` +
-          `${encodeURIComponent(f.name)}" download>⭳ ${esc(f.name)}</a>`
-      )
-      .join("");
+    const files = window.DocResults.files(job, esc);
     return (
       `<div class="dt-job"><div class="grow">` +
       `<b>${esc(tool ? label(tool) : job.tool)}</b>` +
@@ -442,55 +447,9 @@
     );
   }
 
-  async function refreshJobs() {
-    let jobs = [];
-    try {
-      const res = await fetch(`${API}/jobs`);
-      if (!res.ok) throw new Error(String(res.status));
-      // Only conversions: this page is not the toolbox's job list, and a PDF
-      // being stamped somewhere else is nothing to do with what is asked here.
-      jobs = ((await res.json()).jobs || []).filter((j) => CONVERTERS.has(j.tool));
-    } catch {
-      $("jobs").innerHTML = `<p class="empty">${esc(t("dt.jobsOffline"))}</p>`;
-      clearTimeout(pollTimer);
-      pollTimer = setTimeout(refreshJobs, 3000);
-      return;
-    }
-    $("jobs").innerHTML = jobs.length
-      ? jobs.map(jobHtml).join("")
-      : `<p class="empty">${esc(t("dt.noJobs"))}</p>`;
-
-    const busy = jobs.some((j) => j.status === "queued" || j.status === "running");
-    clearTimeout(pollTimer);
-    if (busy) pollTimer = setTimeout(refreshJobs, 1200);
-  }
+  const refreshJobs = window.DocResults.watchJobs(jobHtml, job => CONVERTERS.has(job.tool));
 
   // ---- wiring -------------------------------------------------------------
-
-  $("drop").addEventListener("click", () => document.getElementById("picker").click());
-  $("drop").addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    document.getElementById("picker").click();
-  });
-  document.getElementById("picker").addEventListener("change", (e) => {
-    if (!(e.target instanceof HTMLInputElement)) return;
-    addFiles([...e.target.files]);
-    e.target.value = "";
-  });
-  for (const name of ["dragenter", "dragover"]) {
-    $("drop").addEventListener(name, (e) => {
-      e.preventDefault();
-      $("drop").classList.add("over");
-    });
-  }
-  for (const name of ["dragleave", "drop"]) {
-    $("drop").addEventListener(name, () => $("drop").classList.remove("over"));
-  }
-  $("drop").addEventListener("drop", (e) => {
-    e.preventDefault();
-    addFiles([...e.dataTransfer.files]);
-  });
 
   $("files").addEventListener("click", (e) => {
     const mover = e.target instanceof Element && e.target.closest("[data-move]");
@@ -518,19 +477,15 @@
   });
 
   document.getElementById("run").addEventListener("click", run);
-  $("jobs").addEventListener("click", async (e) => {
-    const button = e.target instanceof Element && e.target.closest("[data-cancel]");
-    if (!(button instanceof HTMLButtonElement)) return;
-    await fetch(`${API}/jobs/${encodeURIComponent(button.dataset.cancel)}/cancel`, { method: "POST" });
-    refreshJobs();
-  });
 
   async function load() {
     try {
-      const res = await fetch(`${API}/catalogue`);
+      const res = await fetch(`${API}/catalogue`, { signal: AbortSignal.timeout(30000) });
       if (!res.ok) throw new Error(res.statusText);
       catalogue = await res.json();
+      window.DocResults.wire(catalogue);
     } catch {
+      loading = null;
       $("msg").textContent = t("dt.loadError");
       return;
     }
@@ -553,5 +508,6 @@
     refreshJobs();
   }
 
-  load();
+  let loading;
+  loading = load();
 })();

@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["server.js", "lib/**/*.js", "public/**/*.js", "scripts/**/*.js", "types/**/*.d.ts"]
+  "include": ["server.js", "lib/**/*.js", "public/*.js", "public/studio/*.mjs", "scripts/**/*.js", "types/**/*.d.ts"]
 }

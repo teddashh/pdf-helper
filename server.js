@@ -37,6 +37,7 @@ function start(port = 3000, directory = process.env.PDF_DATA_DIR || path.join(os
   });
   app.use("/api/apps/doctools", router);
   const web = path.join(__dirname, "public");
+  app.use("/studio", express.static(path.join(web, "studio"), { index: false }));
   app.get("/", (_req, res) => res.redirect("/apps/pdf"));
   for (const page of ["pdf", "doctools", "convert"]) {
     app.get("/apps/" + page, (_req, res) => res.sendFile(path.join(web, "app-" + page + ".html")));

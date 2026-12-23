@@ -1,0 +1,180 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const plan = () => import("../public/studio/plan.mjs");
+
+test("copies rotate independently across multiple PDFs, undo restores selection", async () => {
+  const { PagePlan } = await plan();
+  const p = new PagePlan();
+  p.add([3, 2]);
+  p.select([1, 3]);
+  p.edit("copy");
+  assert.deepEqual(p.pages.map(v => [v.source, v.index]), [[0,0],[0,1],[0,2],[1,0],[0,1],[1,0],[1,1]]);
+  p.edit("turn");
+  assert.deepEqual(p.pages.map(v => v.angle), [0,0,0,0,90,90,0]);
+  p.move(0);
+  assert.deepEqual(p.pages.map(v => v.angle), [90,90,0,0,0,0,0]);
+  p.history(-1);
+  assert.deepEqual(p.selection, [4, 5]);
+  p.history(1);
+  p.edit("delete");
+  assert.equal(p.pages.length, 5);
+  p.history(-1);
+  p.edit("left");
+  assert.equal(p.canRedo, false);
+  assert.deepEqual(p.pages.map(v => v.angle), [0,0,0,0,0,0,0]);
+});
+
+test("move noncontiguous pages, reverse selection and restore prior layout", async () => {
+  const { PagePlan } = await plan();
+  const p = new PagePlan();
+  p.add([5]);
+  p.select([3,1,1]);
+  p.move(5);
+  assert.deepEqual(p.pages.map(v => v.index), [0,2,4,1,3]);
+  p.edit("reverse");
+  assert.deepEqual(p.pages.map(v => v.index), [0,2,4,3,1]);
+  p.history(-1);
+  p.history(-1);
+  assert.deepEqual(p.pages.map(v => v.index), [0,1,2,3,4]);
+  assert.deepEqual(p.selection, [1,3]);
+  p.add([2]);
+  p.history(-1);
+  p.add([1]);
+  assert.equal(p.pages.at(-1).source, 2);
+});
+
+test("guard ranges, undo limits and the last page", async () => {
+  const { PagePlan, parseRange } = await plan();
+  assert.deepEqual(parseRange("3, 1-2, 3，5", 5), [0,1,2,4]);
+  for (const input of ["", "0", "1.5", "-1", "5-1", "2,", "4-999999999"]) {
+    assert.throws(() => parseRange(input, 5));
+  }
+  const p = new PagePlan();
+  p.add([2]);
+  p.select([0,1]);
+  assert.throws(() => p.edit("delete"));
+  assert.throws(() => p.select([2]));
+  assert.throws(() => p.move(-1));
+  assert.throws(() => p.add([5000]));
+  assert.equal(p.canUndo, false);
+  for (let i = 0; i < 51; i++) p.edit("turn");
+  let count = 0;
+  while (p.canUndo) { p.history(-1); count++; }
+  assert.equal(count, 50);
+});
+
+test("export preserves page boxes, rotations, independent duplicates and interleaved sources", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,degrees} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  async function source(sizes) {
+    const doc = await PDFDocument.create();
+    sizes.forEach(([width, angle]) => doc.addPage([width, 500]).setRotation(degrees(angle)));
+    return { file: new File([await doc.save()], "example.pdf") };
+  }
+  const sources = [await source([[200, 90],[250,0]]), await source([[300,270]])];
+  const pages = [[1,0,90],[0,1,90],[0,0,0],[1,0,180],[0,0,90]]
+    .map(([source,index,angle])=>({source,index,angle}));
+  const out = await PDFDocument.load(await assemble(sources, pages));
+  assert.deepEqual(out.getPages().map(p=>[p.getWidth(),p.getRotation().angle]), [[300,0],[250,90],[200,90],[300,90],[200,180]]);
+});
+
+test("scan candidates skip annotated pages and retain the first occurrence", async () => {
+  const {findPages} = await import("../public/studio/review.mjs");
+  const signals = new AbortController();
+  const scans = [{key:"a"},{key:"a"},{white:true},{protected:true,key:"a"},{key:"b"}];
+  const rows = await findPages(scans, item => item,signals.signal);
+  assert.deepEqual(rows, [{index:1,same:0},{index:2,blank:true}]);
+  signals.abort();
+  await assert.rejects(findPages(scans,item=>item,signals.signal), {name:"AbortError"});
+});
+
+test("find text across run boundaries with fullwidth input and zero matches", async () => {
+  const {findPages} = await import("../public/studio/review.mjs");
+  const docs = [{text:"Coast\n Guide"},{text:"island"}];
+  const signal = new AbortController().signal;
+  assert.deepEqual(await findPages(docs, s=>s, signal, "ＣＯａｓｔ guide"),[{index:0}]);
+  assert.deepEqual(await findPages(docs, s=>s, signal, "ocean"),[]);
+});
+
+test("booklet pairs pad at the end and swap sides for right binding", async () => {
+  const {bookletPairs} = await plan();
+  assert.deepEqual(bookletPairs(5,false),[[null,0],[1,null],[null,2],[3,4]]);
+  assert.deepEqual(bookletPairs(4,true),[[0,3],[2,1]]);
+  for (let n = 1; n <= 500; n++) {
+    const pairs = bookletPairs(n,n%2 === 0);
+    assert.equal(pairs.length,2*Math.ceil(n/4));
+    assert.deepEqual(pairs.flat().filter(x=>x !== null).sort((a,b)=>a-b), Array.from({length:n}, (_,i)=>i));
+  }
+});
+
+test("booklet emits vector sheets, respects blank pages and paper size", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const doc = await PDFDocument.create();
+  for (let i=0; i<5; i++) {
+    const p = doc.addPage([320,400]);
+    p.setCropBox(12,16,280,360);
+    if (i !== 3) p.drawText("Leaf " + (i+1), {x:28,y:50});
+  }
+  const file = new File([await doc.save()],"test.pdf");
+  const pages = doc.getPages().map((_,index)=>({source:0,index,angle:(index%4)*90}));
+  for (const [key,width] of [["letter-right",792],["a4-left",842]]) {
+    const sheets = await PDFDocument.load(await assemble([{file}],pages,key));
+    assert.equal(sheets.getPageCount(),4);
+    for (const p of sheets.getPages()) {
+      assert.equal(Math.round(p.getWidth()),width);
+      assert(p.getWidth()>p.getHeight());
+      assert(p.node.Contents());
+    }
+  }
+});
+
+test("collation uses retained leaves, supports reverse backs, and never drops a front", async () => {
+  const {PagePlan} = await plan();
+  const p = new PagePlan();
+  p.add([3,2]);
+  p.select([3]);
+  p.edit("turn");
+  p.edit("weave-reverse");
+  assert.deepEqual(p.pages.map(row=>[row.source,row.index,row.angle]),
+    [[0,0,0],[1,1,0],[0,1,0],[1,0,90],[0,2,0]]);
+  p.history(-1);
+  assert.deepEqual(p.selection,[3]);
+  p.edit("weave");
+  assert.deepEqual(p.pages.map(row=>row.source), [0,1,0,1,0]);
+  const uneven = new PagePlan();
+  uneven.add([2,4]);
+  assert.throws(()=>uneven.edit("weave"),/stacks/);
+  assert.equal(uneven.pages.length,6);
+  uneven.add([1]);
+  assert.throws(()=>uneven.edit("weave"),/stacks/);
+});
+
+test("internal links cannot carry excluded appendix objects into exports", async () => {
+  const {assemble} = await import("../public/studio/engine.mjs");
+  const {PDFDocument,PDFName,PDFPageLeaf} = await import("../public/studio/vendor/pdf-lib.min.mjs");
+  const input = await PDFDocument.create();
+  const cover = input.addPage();
+  cover.drawText("Cover");
+  const appendix = input.addPage();
+  const marker = "EXCLUDED-APPENDIX-7859";
+  const ctx = input.context;
+  appendix.node.set(PDFName.of("Contents"),ctx.register(ctx.stream("% "+marker+"\n")));
+  const dest = [appendix.ref, "Fit"];
+  for (const target of [{Dest:dest},{A:{S:"GoTo",D:dest}}]) {
+    cover.node.addAnnot(ctx.register(ctx.obj({Type:"Annot",Subtype:"Link",Rect:[0,0,20,20],...target})));
+  }
+  cover.node.addAnnot(ctx.register(ctx.obj({Type:"Annot",Subtype:"Text",P:cover.ref,Rect:[0,0,10,10]})));
+  const file = new File([await input.save()],"linked.pdf");
+  assert(Buffer.from(await file.arrayBuffer()).includes(marker));
+  for (const layout of ["pages","a4-right"]) {
+    const data = await assemble([{file}],[{source:0,index:0,angle:0}],layout);
+    assert(!Buffer.from(data).includes(marker), "hidden appendix survived export");
+    const out = await PDFDocument.load(data);
+    if (layout === "pages") {
+      assert.equal(out.context.enumerateIndirectObjects().filter(([,obj]) => obj instanceof PDFPageLeaf).length,1);
+      assert.equal(out.getPage(0).node.Annots().size(),1);
+    }
+  }
+});

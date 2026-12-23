@@ -6,6 +6,7 @@
       "brand.name": "PDF Helper",
       "dt.intro": "Choose a tool to open its settings and job history.",
       "dt.title": "PDF Helper",
+      "brand.source": "Source code · AGPL-3.0",
       "dt.back": "← All tools",
       "dt.pickTool": "Pick a tool from the workspace to get started.",
       "dt.unknownTool": "That tool isn't available. Pick one from the workspace.",
@@ -13,6 +14,14 @@
       "dt.accepts": "Accepts {list}",
       "dt.run": "Run",
       "dt.jobs": "My jobs",
+      "dt.studio": "Open in Studio",
+      "dt.continue": "Continue with",
+      "dt.nextTool": "Next tool",
+      "dt.nextOpen": "Open tool",
+      "dt.nextLoading": "Preparing the document…",
+      "dt.nextLarge": "This PDF exceeds the upload limit. Download it to continue.",
+      "dt.nextMissing": "The file expired or is no longer available. Choose it again.",
+      "dt.nextFailed": "Could not open this file. Please try again.",
       "dt.noJobs": "Nothing yet.",
       "dt.jobsOffline": "Could not refresh jobs; trying again…",
       "dt.uploading": "Uploading {name}…",
@@ -30,6 +39,7 @@
       "dt.moveDown": "Move file down",
       "dt.removeFile": "Remove {name}",
       "dt.cancel": "Cancel",
+      "dt.cancelFailed": "Could not confirm cancellation. Check the job and retry.",
       "dt.report": "What was found",
       "dt.loadError": "Could not load the tool list.",
       "suite.title": "PDF tools",
@@ -100,12 +110,21 @@
       "brand.name": "PDF Helper",
       "dt.intro": "選擇工具即可查看設定與工作紀錄。",
       "dt.title": "🧰 文件工具箱",
+      "brand.source": "原始碼 · AGPL-3.0",
       "dt.back": "← 所有工具",
       "dt.pickTool": "請從工作區選擇一個工具開始。",
       "dt.unknownTool": "找不到這個工具，請從工作區重新選擇。",
       "dt.dropHere": "將檔案拖曳到這裡，或點擊選擇",
       "dt.accepts": "可接受 {list}",
       "dt.run": "執行",
+      "dt.studio": "在工作室開啟",
+      "dt.continue": "接續處理",
+      "dt.nextTool": "下一個工具",
+      "dt.nextOpen": "開啟工具",
+      "dt.nextLoading": "正在準備文件…",
+      "dt.nextLarge": "這份 PDF 超過上傳限制，請先下載檔案。",
+      "dt.nextMissing": "檔案已過期或無法使用，請重新選擇。",
+      "dt.nextFailed": "無法開啟這份檔案，請重試。",
       "dt.jobs": "我的作業",
       "dt.noJobs": "目前沒有作業。",
       "dt.jobsOffline": "暫時無法更新作業，正在重試…",
@@ -124,6 +143,7 @@
       "dt.moveDown": "將檔案下移",
       "dt.removeFile": "移除 {name}",
       "dt.cancel": "取消",
+      "dt.cancelFailed": "無法確認是否已取消，請查看作業狀態後重試。",
       "dt.report": "檢查結果",
       "dt.loadError": "無法載入工具清單。",
       "suite.title": "PDF 工具",
@@ -198,6 +218,12 @@
 
   function setLang(l) {
     localStorage.setItem(STORE_KEY, l === "zh" ? "zh" : "en");
+    if (document.getElementById("studio")) {
+      applyStatic(document);
+      language.textContent = getLang() === "zh" ? "English" : "繁體中文";
+      window.dispatchEvent(new Event("pdf-language"));
+      return;
+    }
     location.reload();
   }
 
