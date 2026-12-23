@@ -144,7 +144,8 @@ async function mount() {
     const n = plan.pages.length;
     const s = plan.selection;
     const count = s.length;
-    const name = sources.length === 1 ? sources[0].file.name : ui(sources.length+" PDFs",sources.length+" 份 PDF");
+    const ids = plan.sourceIds;
+    const name = ids.length === 1 ? sources[ids[0]].file.name : ui(ids.length+" PDFs",ids.length+" 份 PDF");
     get("title").textContent = n ? name : ui("Empty workspace","尚未加入檔案");
     get("sample").hidden = !sample;
     get("demo").hidden = !!n || busy;
@@ -179,6 +180,13 @@ async function mount() {
   let canvases = new Map();
   function render() {
     tiles.reset();
+    const retained = plan.retainedSources();
+    sources.forEach((source,id) => {
+      if (!retained.has(id)) {
+        dispose(source);
+        delete sources[id];
+      }
+    });
     const previous = canvases;
     canvases = new Map();
     get("proof").hidden = true;
@@ -200,7 +208,7 @@ async function mount() {
       const origin = sources[page.source].file.name + " · " + (page.index + 1);
       const text = ui("Page ","第 ") + (i+1) + ui(""," 頁") + (page.angle ? " ↻"+page.angle+"°" : "");
       tile.title = origin;
-      tile.querySelector("label").textContent = text + (sources.length > 1 ? " · "+origin : "");
+      tile.querySelector("label").textContent = text + (ids.length > 1 ? " · "+origin : "");
       const button = tile.querySelector("button");
       button.setAttribute("aria-label",text + " · " + origin);
       function choose(toggle, shift) {
@@ -357,9 +365,13 @@ async function mount() {
     else if (dropAt >= 0 && e.dataTransfer.types.includes("application/x-page-move")) edit(dropAt);
     dropAt = -1;
   };
+  function dispose(source) {
+    source.pdf.loadingTask.destroy().catch(() => notice(ui("PDF reader cleanup failed. Reload after saving.","讀取器釋放失敗，請儲存後重新整理。"),true));
+  }
+
   function discard() {
     tiles.reset();
-    for (const source of sources) void source.pdf.loadingTask.destroy();
+    sources.forEach(dispose);
     sources = [];
     find.value = "";
     get("proof-list").replaceChildren();
@@ -420,7 +432,7 @@ async function mount() {
         if (![...root.querySelectorAll("#ps-layout option")].some(o=>o.getAttribute("value") === manifest.layout)) throw new Error("project");
         incoming = saved.files;
       }
-      const current = sample || project ? [] : sources;
+      const current = sample || project ? [] : [...plan.retainedSources(false)].map(id => sources[id]);
       const total = [...current.map(item => item.file), ...incoming];
       if (total.length > 12 || total.reduce((n, f) => n + f.size, 0) > maxBytes) throw new Error("limit");
       let count = current.reduce((n,s) => n + s.pdf.numPages,0);
@@ -441,10 +453,10 @@ async function mount() {
       } else plan.add(counts);
       sources.push(...additions);
       sample = demo;
-      dirty = !demo && !project && sources.length > 1;
+      dirty = !demo && !project && (current.length > 0 || additions.length > 1);
       render();
     } catch (error) {
-      for (const source of additions) void source.pdf.loadingTask.destroy();
+      additions.forEach(dispose);
       failure = signal.aborted ? signal.reason : error;
     } finally {
       clearTimeout(timer);

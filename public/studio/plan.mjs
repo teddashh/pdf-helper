@@ -21,6 +21,16 @@ export class PagePlan {
   #future = [];
   #sources = 0;
   get sourceIds() { return [...new Set(this.pages.map(p=>p.source))].sort((a,b)=>a-b); }
+  // Adding a source drops redo and can evict the oldest undo entry.
+  retainedSources(includeRedo = true) {
+    const ids = new Set(this.sourceIds);
+    const history = includeRedo ? [...this.#past,...this.#future] : this.#past.slice(-49);
+    for (const snapshot of history) {
+      for (const page of snapshot.pages) ids.add(page.source);
+    }
+    return ids;
+  }
+
   get canUndo() { return this.#past.length > 0; }
   get canRedo() { return this.#future.length > 0; }
 

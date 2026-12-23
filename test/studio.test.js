@@ -208,3 +208,19 @@ test("editable projects retain only referenced inputs and reject corrupt page ma
   }
   assert.throws(()=>PagePlan.restore({...manifest,selection:[-1]},[2]));
 });
+
+test("only undo and live pages reserve capacity after branching off a redo", async () => {
+  const {PagePlan} = await plan();
+  const p = new PagePlan();
+  p.add([1]);
+  p.add([1]);
+  p.history(-1);
+  assert.deepEqual([...p.retainedSources(false)],[0]);
+  assert.deepEqual([...p.retainedSources(true)].sort(),[0,1]);
+  p.add([1]);
+  assert.deepEqual([...p.retainedSources(true)].sort(),[0,2]);
+  p.edit("delete");
+  assert(p.retainedSources(true).has(2));
+  for(let i=0;i<50;i++) p.edit("turn");
+  assert.deepEqual([...p.retainedSources(true)],[0]);
+});
