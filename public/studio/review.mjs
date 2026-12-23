@@ -1,4 +1,4 @@
-import {drawPage} from "./engine.mjs";
+import {abortable, drawPage} from "./engine.mjs";
 
 function normalized(text) {
   return text.normalize("NFKC").toLowerCase().replace(/\s+/g,"");
@@ -10,7 +10,7 @@ export async function findPages(pages, inspect, signal, query = "") {
   const matches = [];
   for (const [index,page] of pages.entries()) {
     signal.throwIfAborted();
-    const record = await inspect(page, index);
+    const record = await abortable(inspect(page, index), signal);
     signal.throwIfAborted();
     if (needle) {
       if (normalized(record.text).includes(needle)) matches.push({index});
@@ -29,6 +29,7 @@ export async function inspectPage(sources, item, signal, textOnly) {
   try {
     signal.throwIfAborted();
     const text = (await page.getTextContent()).items.map(run => run.str).join(" ");
+    signal.throwIfAborted();
     if (textOnly) return {text};
     if ((await page.getAnnotations()).length) return {protected:true};
     const canvas = document.createElement("canvas");

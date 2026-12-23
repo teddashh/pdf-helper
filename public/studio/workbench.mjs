@@ -35,6 +35,7 @@ function notice(message, error = false) {
 
 function explain(error) {
   if (error.name === "AbortError") return notice(ui("Cancelled","已取消"));
+  if (error.name === "TimeoutError") return notice(ui("Timed out. Try fewer pages.","操作逾時，請減少頁數後重試。"),true);
   const reasons = {
     project:ui("Invalid or incomplete project. Your current layout is unchanged.","專案檔無效或不完整。原本的排版未變更。"),
     stacks:ui("Use equal stacks or one extra front. Check the page counts.","正反面頁數應相同，也可多一頁正面。請檢查頁數。"),
@@ -236,7 +237,9 @@ async function mount() {
     const query = search ? find.value.trim() : "";
     if (search && !query) { find.focus(); return; }
     const controller = new AbortController();
+    if (busy) return;
     proof = controller;
+    const timeout = setTimeout(()=>controller.abort(new DOMException("Timeout","TimeoutError")),120000);
     busy = true;
     controls();
     get("proof").hidden = true;
@@ -253,6 +256,8 @@ async function mount() {
       }, controller.signal,query);
     } catch (error) { failure = error; }
     finally {
+      clearTimeout(timeout);
+      proof = null;
       busy = false;
       get("stop").hidden = true;
       controls();
@@ -393,7 +398,7 @@ async function mount() {
     busy = true;
     reading = new AbortController();
     const {signal} = reading;
-    const timer = setTimeout(() => reading?.abort(), 60000);
+    const timer = setTimeout(() => reading?.abort(new DOMException("Timeout","TimeoutError")), 60000);
     const additions = [];
     let failure;
     controls();

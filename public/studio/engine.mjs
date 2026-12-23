@@ -3,27 +3,39 @@ import { bookletPairs, maxPages } from "./plan.mjs";
 const asset = path => new URL("vendor/" + path, import.meta.url).href;
 export const maxBytes = 60 * 1024 * 1024;
 
+// PDF.js cannot interrupt every read. Detach UI work even if the worker stalls.
+export async function abortable(promise, signal) {
+  let cancel;
+  const stopped = new Promise((_, reject) => {
+    cancel = () => reject(signal.reason);
+    if (signal.aborted) cancel();
+    else signal.addEventListener("abort",cancel,{once:true});
+  });
+  try { return await Promise.race([promise,stopped]); }
+  finally { signal.removeEventListener("abort",cancel); }
+}
+
 export async function openSource(file, signal) {
   if (!file.size || file.size > maxBytes) throw new RangeError("limit");
   const reader = await import(asset("pdf.min.mjs"));
   reader.GlobalWorkerOptions.workerSrc = asset("pdf.worker.min.mjs");
-  const data = new Uint8Array(await file.arrayBuffer());
+  const data = new Uint8Array(await abortable(file.arrayBuffer(),signal));
   signal.throwIfAborted();
   const task = reader.getDocument({
     data, cMapUrl:asset("cmaps/"), standardFontDataUrl:asset("standard_fonts/"),
     iccUrl:asset("iccs/"), wasmUrl:asset("wasm/"), useWasm:false,
     maxImageSize: 32_000_000, stopAtErrors:true, disableWorkerRendering:true,
   });
-  const stop = () => void task.destroy();
+  const stop = () => void task.destroy().catch(error => console.warn("PDF cleanup failed",error.name));
   signal.addEventListener("abort", stop, {once:true});
   try {
-    const pdf = await task.promise;
+    const pdf = await abortable(task.promise,signal);
     if (!pdf.numPages || pdf.numPages > maxPages) throw new RangeError("limit");
-    if ((await pdf.getFieldObjects()) || pdf.isPureXfa) throw new Error("form");
+    if ((await abortable(pdf.getFieldObjects(),signal)) || pdf.isPureXfa) throw new Error("form");
     signal.throwIfAborted();
     return {file, pdf};
   } catch (e) {
-    await task.destroy();
+    if (!signal.aborted) await task.destroy();
     throw e;
   } finally {
     signal.removeEventListener("abort", stop);
@@ -31,7 +43,7 @@ export async function openSource(file, signal) {
 }
 
 export async function drawPage(sources, item, canvas, edge, signal) {
-  const page = await sources[item.source].pdf.getPage(item.index + 1);
+  const page = await abortable(sources[item.source].pdf.getPage(item.index + 1), signal);
   signal.throwIfAborted();
   const rotation = (page.rotate + item.angle) % 360;
   const box = page.getViewport({scale:1, rotation});

@@ -224,3 +224,14 @@ test("only undo and live pages reserve capacity after branching off a redo", asy
   for(let i=0;i<50;i++) p.edit("turn");
   assert.deepEqual([...p.retainedSources(true)],[0]);
 });
+
+test("stopping review frees the UI even when the current page read stalls", async () => {
+  const {findPages} = await import("../public/studio/review.mjs");
+  const controller = new AbortController();
+  const wait = Promise.withResolvers();
+  const running = findPages([1,2],()=>wait.promise,controller.signal,"query");
+  controller.abort();
+  const result = await Promise.race([running.catch(e=>e.name),new Promise(done=>setTimeout(()=>done("blocked"),50))]);
+  wait.resolve({text:"query"});
+  assert.equal(result,"AbortError");
+});
