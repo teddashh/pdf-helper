@@ -25,6 +25,6 @@ interface Window {
       reset(): void
     }
     files(job: object, escape: (value: string) => string): string
-    wire(catalogue: object, studio?: { button: HTMLButtonElement, compose(): Promise<Blob>, leave(): void }): void
+    wire(catalogue: object, studio?: { button: HTMLButtonElement, compose(signal: AbortSignal): Promise<Blob>, leave(): void }): void
   }
 }

@@ -25,6 +25,18 @@ async function checkStudio() {
     await page.waitForSelector(".sheet canvas[data-painted]");
     assert.equal(await tiles.count(), 6);
     const click = key => page.click("#ps-"+key);
+    // Cancel before the worker completes. No file or upload may outlive cancellation.
+    const wasCancelled = await page.evaluate(() => {
+      const doc = globalThis.document;
+      doc.getElementById("ps-export").click();
+      const stop = doc.getElementById("ps-cancel");
+      if (stop.hidden) return false;
+      stop.click();
+      return true;
+    });
+    assert(wasCancelled,"export must be cancellable");
+    await page.waitForFunction(()=>globalThis.document.getElementById("ps-status").textContent==="Cancelled");
+    assert.equal(await tiles.count(),6);
     const untouched = await page.waitForSelector(".sheet:nth-child(2) canvas[data-painted]");
     await click("turn");
     assert(await untouched.evaluate(el => el.isConnected), "unmodified thumbnail redrawn");

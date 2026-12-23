@@ -1,6 +1,6 @@
 import {findPages, inspectPage} from "./review.mjs";
 import { bookletPairs, PagePlan, maxPages, parseRange } from "./plan.mjs";
-import { openSource, drawPage, assemble, maxBytes } from "./engine.mjs";
+import { openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
 
 import {saveProject, readProject} from "./project.mjs";
 
@@ -37,6 +37,7 @@ function explain(error) {
   if (error.name === "AbortError") return notice(ui("Cancelled","已取消"));
   if (error.name === "TimeoutError") return notice(ui("Timed out. Try fewer pages.","操作逾時，請減少頁數後重試。"),true);
   const reasons = {
+    export:ui("Export failed. Try a smaller selection. Your layout is unchanged.","無法輸出，請減少選取的頁數。排版已保留。"),
     project:ui("Invalid or incomplete project. Your current layout is unchanged.","專案檔無效或不完整。原本的排版未變更。"),
     stacks:ui("Use equal stacks or one extra front. Check the page counts.","正反面頁數應相同，也可多一頁正面。請檢查頁數。"),
     range:ui("Enter existing pages, e.g. 1, 3-5","請輸入現有頁碼，例如 1, 3-5"),
@@ -569,9 +570,23 @@ async function mount() {
     if (e.key === "Delete") get("delete").click();
   };
 
-  async function compose() {
+  async function compose(signal) {
     const pages = get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
-    return new Blob([await assemble(sources,pages,get("layout").value)], {type:"application/pdf"});
+    signal.throwIfAborted();
+    const worker = new Worker(new URL("export-worker.mjs",import.meta.url),{type:"module"});
+    try {
+      const bytes = await abortable(new Promise((resolve,reject) => {
+        worker.onmessage = event => resolve(event.data);
+        worker.onerror = worker.onmessageerror = () => reject(new Error("export"));
+        const inputs = {};
+        for (const {source} of pages) inputs[source] = {file:sources[source].file};
+        worker.postMessage({sources:inputs,pages,layout:get("layout").value});
+      }),signal);
+      if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) || !bytes.length) throw new Error("export");
+      return new Blob([bytes.buffer]).slice(bytes.byteOffset,bytes.byteOffset+bytes.length,"application/pdf");
+    } finally {
+      worker.terminate();
+    }
   }
   if (root.hasAttribute("data-local")) {
     const catalogue = window.pdfCatalogue;
@@ -584,15 +599,20 @@ async function mount() {
   }
   get("export").onclick = async () => {
     const selection = get("scope").value === "selection";
+    const controller = new AbortController();
+    reading = controller;
+    const timer = setTimeout(() => controller.abort(new DOMException("Timeout","TimeoutError")),120000);
     busy = true;
     controls();
     notice(ui("Preparing PDF…","正在輸出 PDF…"));
     let failure;
     try {
-      download(await compose(),get("layout").value === "pages" ? "studio.pdf" : "booklet.pdf");
+      download(await compose(controller.signal),get("layout").value === "pages" ? "studio.pdf" : "booklet.pdf");
       if (!selection) dirty = false;
     } catch (error) { failure = error; }
     finally {
+      clearTimeout(timer);
+      reading = null;
       busy = false;
       controls();
       if (failure) explain(failure);

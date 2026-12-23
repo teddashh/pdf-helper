@@ -87,7 +87,7 @@
       run.disabled = picker.disabled = true;
       message.textContent = "";
       try {
-        const body = studio ? await studio.compose() : undefined;
+        const body = studio ? await studio.compose(signal).catch(() => { throw new Error(t("dt.nextFailed")); }) : undefined;
         signal.throwIfAborted();
         const res = await fetch(studio ? base + "/uploads?name=studio.pdf" : endpoint, {method:"POST", body, signal});
         if (res.status === 413) throw new Error(t("dt.nextLarge"));
