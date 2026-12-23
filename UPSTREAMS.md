@@ -25,6 +25,8 @@ Studio loads these files from the same origin under `public/studio/vendor/`. Bro
 | [pdfjs-dist 6.5.438](https://www.npmjs.com/package/pdfjs-dist/v/6.5.438) | PDF.js viewer core, worker, character maps, standard fonts, ICC profiles and decoder resources. Renders on demand, with at most two thumbnail paints in flight. | [Apache 2.0](public/studio/vendor/LICENSE-pdfjs) and included resource notices |
 | [pdf-lib 1.17.1](https://www.npmjs.com/package/pdf-lib/v/1.17.1) | The ESM distribution copies grouped source pages and draws booklet sheets without rasterizing text. Internal page destinations are removed before copying. | [MIT](public/studio/vendor/LICENSE-pdf-lib.md) |
 
+Keep the [character map notice](public/studio/vendor/cmaps/LICENSE), [ICC profile terms](public/studio/vendor/iccs/LICENSE), [Foxit](public/studio/vendor/standard_fonts/LICENSE_FOXIT) and [Liberation](public/studio/vendor/standard_fonts/LICENSE_LIBERATION) font licenses with the files. The [WebAssembly directory](public/studio/vendor/wasm/) includes the OpenJPEG, JBIG2, QCMS and QuickJS license files and their PDF.js adapter notices. The static build copies these resources and notices together.
+
 For each upgrade, fetch the pinned npm tarball with `npm pack --ignore-scripts` and compare its SHA-512 integrity to `npm view <package>@<version> dist.integrity`. Update the matching worker and resource files together. Run the export regression for linked appendices and the Studio browser checks in both server and static modes.
 
 ## Feature comparisons

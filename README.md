@@ -103,7 +103,7 @@ npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-The release passed 602 tests. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 101 message pairs, 120,115 bytes of top-level assets and 5,235,020 bytes in Studio, including the browser engines and font resources.
+The release passed 602 tests. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 102 message pairs, 120,721 bytes of top-level assets and 5,235,020 bytes in Studio, including the browser engines and font resources.
 
 Each benchmark used one warm-up and seven alternating measured pairs on this host. The values are medians. Other hardware and documents will give different results.
 
@@ -123,3 +123,9 @@ node scripts/benchmark_studio.js "$before"
 ```
 
 `npm run site` builds the [catalogue](lib/doctools/registry.js) and the same browser Studio under `_site/`. Preview with `python -m http.server 8000 --bind 127.0.0.1 --directory _site`. The site has no document server. After merging to `main`, publish with `gh workflow run pages.yml --repo teddashh/pdf-helper --ref main`. The manual workflow deploys only the generated static files.
+
+## License and source
+
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.0.0 source](https://github.com/teddashh/pdf-helper/tree/v1.0.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+
+Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md#browser-engines) and the license files distributed with each resource. The license above does not apply to documents you process.

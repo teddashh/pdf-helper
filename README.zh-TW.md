@@ -103,7 +103,7 @@ npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-本版通過 602 項測試。Chromium 逐一提交 27 個 PDF 工具及 5 個轉檔工具的作業並讀回檔案或報告。展示頁以 320、390、768、1,024、1,440 像素驗證繁中與英文。本機版含 101 組雙語訊息，頂層靜態檔 120,115 位元組，工作台含瀏覽器引擎及字型資源 5,235,020 位元組。
+本版通過 602 項測試。Chromium 逐一提交 27 個 PDF 工具及 5 個轉檔工具的作業並讀回檔案或報告。展示頁以 320、390、768、1,024、1,440 像素驗證繁中與英文。本機版含 102 組雙語訊息，頂層靜態檔 120,721 位元組，工作台含瀏覽器引擎及字型資源 5,235,020 位元組。
 
 每項測試先暖機一組，再交錯量測七組。表中為本機耗時中位數，實際時間依裝置與文件而異。
 
@@ -123,3 +123,9 @@ node scripts/benchmark_studio.js "$before"
 ```
 
 `npm run site` 會依[工具登錄表](lib/doctools/registry.js)產生目錄，並把共用的工作台放入 `_site/`。執行 `python -m http.server 8000 --bind 127.0.0.1 --directory _site` 可預覽。靜態展示頁沒有文件處理伺服器。合併至 `main` 後，執行 `gh workflow run pages.yml --repo teddashh/pdf-helper --ref main`，原有手動工作流程只會部署建置產生的靜態檔。
+
+## 授權與原始碼
+
+本儲存庫的 PDF Helper 自有程式碼採用 [GNU Affero 通用公眾授權條款第 3 版](LICENSE)（AGPL-3.0-only）。[下載 v1.0.0 原始碼](https://github.com/teddashh/pdf-helper/tree/v1.0.0)，內含建置腳本及鎖定相依版本的檔案。本機工具和展示頁均提供原始碼連結。部署修改版時，請更新連結，提供對應版本的完整原始碼。
+
+隨附的第三方程式、字型和資料各自保留原授權，請參閱[第三方聲明](UPSTREAMS.md#browser-engines)及資源目錄內的授權檔。工具授權不適用於您處理的文件。
