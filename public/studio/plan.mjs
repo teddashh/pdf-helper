@@ -24,6 +24,22 @@ export class PagePlan {
   get canUndo() { return this.#past.length > 0; }
   get canRedo() { return this.#future.length > 0; }
 
+  static restore({pages,selection}, counts) {
+    const plan = new PagePlan();
+    if (!Array.isArray(pages) || !pages.length || pages.length > maxPages ||
+        !Array.isArray(selection) || selection.length > pages.length) throw new Error("project");
+    plan.pages = pages.map(item => {
+      if (!item || !Number.isInteger(item.source) || item.source < 0 || item.source >= counts.length ||
+          !Number.isInteger(item.index) || item.index < 0 || item.index >= counts[item.source] ||
+          ![0,90,180,270].includes(item.angle)) throw new Error("project");
+      return {source:item.source,index:item.index,angle:item.angle};
+    });
+    if (plan.sourceIds.length !== counts.length) throw new Error("project");
+    plan.#sources = counts.length;
+    plan.select(selection);
+    return plan;
+  }
+
   #save(stack) {
     stack.push({pages: this.pages, selection: this.selection});
     if (stack.length > 50) stack.shift();

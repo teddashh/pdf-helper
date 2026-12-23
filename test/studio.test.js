@@ -178,3 +178,33 @@ test("internal links cannot carry excluded appendix objects into exports", async
     }
   }
 });
+
+test("editable projects retain only referenced inputs and reject corrupt page maps", async () => {
+  const {PagePlan} = await plan();
+  const {saveProject, readProject} = await import("../public/studio/project.mjs");
+  const sources = ["omitted","書"].map(n => ({file:new File(["%PDF-"+n],n+".pdf")}));
+  const p = new PagePlan();
+  p.add([1,2]);
+  p.edit("delete");
+  p.edit("copy");
+  p.edit("turn");
+  const blob = saveProject(p,sources,"selection","letter-right");
+  const {files,manifest} = await readProject(blob);
+  assert.equal(files.length,1);
+  assert.equal(files[0].name,"書.pdf");
+  assert.equal(await files[0].text(),"%PDF-書");
+  assert.equal(manifest.layout,"letter-right");
+  assert.equal(manifest.scope,"selection");
+  const restored = PagePlan.restore(manifest,[2]);
+  assert.deepEqual(restored.selection,p.selection);
+  assert.deepEqual(restored.pages,p.pages.map(row=>({...row,source:0})));
+  assert.equal(restored.canUndo,false);
+  restored.add([1]);
+  assert.equal(restored.pages.at(-1).source,1);
+  await assert.rejects(readProject(blob.slice(0,-1)),/project/);
+  await assert.rejects(readProject(new Blob([blob,"x"])),/project/);
+  for (const bad of [{angle:45},{source:-1},{index:2},{index:"1"}]) {
+    assert.throws(()=>PagePlan.restore({...manifest,pages:[{...manifest.pages[0],...bad}],selection:[0]},[2]),/project/);
+  }
+  assert.throws(()=>PagePlan.restore({...manifest,selection:[-1]},[2]));
+});

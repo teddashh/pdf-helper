@@ -2,6 +2,16 @@ import {findPages, inspectPage} from "./review.mjs";
 import { bookletPairs, PagePlan, maxPages, parseRange } from "./plan.mjs";
 import { openSource, drawPage, assemble, maxBytes } from "./engine.mjs";
 
+import {saveProject, readProject} from "./project.mjs";
+
+function download(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
 const root = document.getElementById("studio");
 const get = id => /** @type {HTMLButtonElement} */ (document.getElementById("ps-" + id));
 const ui = (en, zh) => document.documentElement.lang.startsWith("zh") ? zh : en;
@@ -26,6 +36,7 @@ function notice(message, error = false) {
 function explain(error) {
   if (error.name === "AbortError") return notice(ui("Cancelled","已取消"));
   const reasons = {
+    project:ui("Invalid or incomplete project. Your current layout is unchanged.","專案檔無效或不完整。原本的排版未變更。"),
     stacks:ui("Use equal stacks or one extra front. Check the page counts.","正反面頁數應相同，也可多一頁正面。請檢查頁數。"),
     range:ui("Enter existing pages, e.g. 1, 3-5","請輸入現有頁碼，例如 1, 3-5"),
     limit:ui("Limit reached. Clear to start over with up to 12 PDFs, 60 MiB and 500 pages.","已達上限。清空後可加入 12 份 PDF，合計 60 MiB、500 頁。"),
@@ -150,7 +161,8 @@ async function mount() {
     get("weave").disabled = busy;
     get("backs").disabled = busy;
     get("send").disabled = get("export").disabled;
-    get("add").disabled = busy;
+    get("add").disabled = get("open").disabled = busy;
+    get("save").disabled = busy || !n;
     range.disabled = busy || !n;
     get("cancel").hidden = !reading;
     grid.inert = busy;
@@ -364,6 +376,8 @@ async function mount() {
 
   async function load(incoming, url = null, filename = "", demo = false) {
     if (busy) return notice(ui("Finish the current operation before adding files.","請等目前操作完成再加入檔案。"),true);
+    const project = incoming.length === 1 && /\.pdfstudio$/i.test(incoming[0].name);
+    if (project && dirty && !confirm(ui("Replace the current layout and its history?","取代目前的排版與復原紀錄？"))) return;
     busy = true;
     reading = new AbortController();
     const {signal} = reading;
@@ -399,7 +413,14 @@ async function mount() {
         }
         incoming = [new File(chunks,filename,{type:"application/pdf"})];
       }
-      const current = sample ? [] : sources;
+      let manifest;
+      if (project) {
+        const saved = await readProject(incoming[0]);
+        manifest = saved.manifest;
+        if (![...root.querySelectorAll("#ps-layout option")].some(o=>o.getAttribute("value") === manifest.layout)) throw new Error("project");
+        incoming = saved.files;
+      }
+      const current = sample || project ? [] : sources;
       const total = [...current.map(item => item.file), ...incoming];
       if (total.length > 12 || total.reduce((n, f) => n + f.size, 0) > maxBytes) throw new Error("limit");
       let count = current.reduce((n,s) => n + s.pdf.numPages,0);
@@ -410,11 +431,17 @@ async function mount() {
         if (count > maxPages) throw new Error("limit");
       }
       signal.throwIfAborted();
-      if (sample) discard();
-      plan.add(additions.map(s => s.pdf.numPages));
+      const counts = additions.map(s => s.pdf.numPages);
+      const restored = project ? PagePlan.restore(manifest,counts) : null;
+      if (sample || project) discard();
+      if (restored) {
+        plan = restored;
+        get("scope").value = manifest.scope;
+        get("layout").value = manifest.layout;
+      } else plan.add(counts);
       sources.push(...additions);
       sample = demo;
-      dirty = !demo && sources.length > 1;
+      dirty = !demo && !project && sources.length > 1;
       render();
     } catch (error) {
       for (const source of additions) void source.pdf.loadingTask.destroy();
@@ -428,6 +455,20 @@ async function mount() {
     }
   }
 
+  const projectFile = /** @type {HTMLInputElement} */ (document.getElementById("ps-project"));
+  get("open").onclick = () => projectFile.click();
+  projectFile.onchange = () => {
+    if (projectFile.files.length) void load([...projectFile.files]);
+    projectFile.value = "";
+  };
+  get("save").onclick = () => {
+    if (!confirm(ui("Projects include full source PDFs, even pages removed from the layout. Keep the file private. Save project?",
+      "專案包含使用中的完整原始 PDF，包含從排版移除的頁面。請妥善保管。儲存專案？"))) return;
+    try {
+      download(saveProject(plan,sources,get("scope").value,get("layout").value),"layout.pdfstudio");
+      dirty = false;
+    } catch (error) { explain(error); }
+  };
   get("add").onclick = () => files.click();
   files.onchange = () => {
     if (files.files.length) void load([...files.files]);
@@ -531,12 +572,7 @@ async function mount() {
     notice(ui("Preparing PDF…","正在輸出 PDF…"));
     let failure;
     try {
-      const url = URL.createObjectURL(await compose());
-      const link = document.createElement("a");
-      link.download = get("layout").value === "pages" ? "studio.pdf" : "booklet.pdf";
-      link.href = url;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      download(await compose(),get("layout").value === "pages" ? "studio.pdf" : "booklet.pdf");
       if (!selection) dirty = false;
     } catch (error) { failure = error; }
     finally {

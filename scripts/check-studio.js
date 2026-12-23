@@ -104,6 +104,18 @@ async function checkStudio() {
     assert.equal(booklet.getPageCount(),6);
     assert.equal(booklet.getPage(0).getWidth(),792);
     await page.selectOption("#ps-layout","pages");
+    page.once("dialog",dialog=>dialog.accept());
+    const saved = page.waitForEvent("download");
+    await click("save");
+    const project = await saved;
+    assert.equal(project.suggestedFilename(),"layout.pdfstudio");
+    await click("reset");
+    await page.setInputFiles("#ps-project",{name:"layout.pdfstudio",mimeType:"application/octet-stream",buffer:fs.readFileSync(await project.path())});
+    await tiles.nth(11).waitFor();
+    assert.equal(await page.locator(".sheet.chosen").count(),6);
+    await page.setInputFiles("#ps-project",{name:"broken.pdfstudio",mimeType:"application/octet-stream",buffer:Buffer.from("invalid")});
+    await page.waitForSelector("#ps-status.error");
+    assert.equal(await tiles.count(),12);
     if (!process.env.STUDIO_URL) {
       // Force only the action timeout to fire, keeping the real page clock.
       await page.evaluate(() => {
