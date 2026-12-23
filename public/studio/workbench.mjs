@@ -206,6 +206,17 @@ async function mount() {
     if (!busy) notice(n ? ui(`${count} of ${n} selected`,`已選 ${count} / ${n} 頁`) : "");
   }
 
+  function choose(i, toggle, shift) {
+    if (shift) {
+      const start = Math.min(anchor,i);
+      plan.select(Array.from({length:Math.abs(i-anchor)+1},(_,k)=>start+k));
+    } else {
+      anchor = i;
+      plan.select(!toggle ? [i] : plan.selection.includes(i) ? plan.selection.filter(x => x !== i) : [...plan.selection,i]);
+    }
+    controls();
+  }
+
   // The plan replaces an item on rotation and retains its identity on moves.
   let canvases = new Map();
   function render() {
@@ -241,18 +252,21 @@ async function mount() {
       tile.querySelector("label").textContent = text + (ids.length > 1 ? " · "+origin : "");
       const button = tile.querySelector("button");
       button.setAttribute("aria-label",text + " · " + origin);
-      function choose(toggle, shift) {
-        if (shift) {
-          plan.select(plan.pages.map((_,k)=>k).slice(Math.min(anchor,i),Math.max(anchor,i)+1));
-        } else {
-          anchor = i;
-          plan.select(!toggle ? [i] : plan.selection.includes(i) ? plan.selection.filter(x => x !== i) : [...plan.selection,i]);
-        }
-        controls();
-      }
-      button.onclick = e => choose(e.metaKey || e.ctrlKey, e.shiftKey);
+      button.onclick = e => choose(i,e.metaKey || e.ctrlKey, e.shiftKey);
       button.ondblclick = () => inspect(i);
-      tile.querySelector("input").onclick = e => choose(true,e.shiftKey);
+      button.onkeydown = event => {
+        if (busy || event.altKey || event.metaKey || event.ctrlKey) return;
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+        const end = plan.pages.length-1;
+        const targets = {ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-columns,ArrowDown:i+columns,Home:0,End:end};
+        if (!Object.hasOwn(targets,event.key)) return;
+        event.preventDefault();
+        const next = Math.min(end,Math.max(0,targets[event.key]));
+        choose(next,false,event.shiftKey);
+        grid.children[next].querySelector("button").focus();
+      };
+      tile.querySelector("input").setAttribute("aria-label",ui("Toggle ","勾選 ")+text+" · "+origin);
+      tile.querySelector("input").onclick = e => choose(i,true,e.shiftKey);
       tiles.watch(tile);
       return tile;
     });
@@ -339,7 +353,11 @@ async function mount() {
   get("stop").onclick = () => proof?.abort();
   get("dismiss").onclick = () => { get("proof").hidden = true; };
 
+  let locale;
   function localize() {
+    if (locale === document.documentElement.lang) return;
+    locale = document.documentElement.lang;
+    const focus = grid.contains(document.activeElement) ? document.activeElement.closest(".sheet") : null;
     layouts.querySelectorAll("option[data-en]").forEach(el=>el.textContent=el.getAttribute(ui("data-en","data-zh")));
     labels.forEach(el => el.textContent = el.getAttribute(ui("data-en","data-zh")));
     range.setAttribute("aria-label",ui("Page range","頁碼範圍"));
@@ -351,6 +369,7 @@ async function mount() {
     find.setAttribute("aria-label",find.placeholder);
     grid.setAttribute("aria-label",ui("Drop PDF files here","把 PDF 拖到這裡"));
     render();
+    if (focus) grid.children[Number(focus.getAttribute("data-index"))]?.querySelector("button").focus();
   }
   new MutationObserver(localize).observe(document.documentElement,{attributes:true, attributeFilter:["lang"]});
   localize();
@@ -625,13 +644,16 @@ async function mount() {
     if (e.key === "ArrowRight") get("forward").click();
   };
   root.onkeydown = e => {
-    if (view.open || e.target instanceof HTMLInputElement || busy) return;
+    if (view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === "z") {
       e.preventDefault();
       get(e.shiftKey ? "redo" : "undo").click();
     }
-    if (e.key === "Delete") get("delete").click();
+    if (e.key === "Delete" && grid.contains(/** @type {Node} */ (e.target))) {
+      get("delete").click();
+      grid.children[plan.selection[0]]?.querySelector("button").focus();
+    }
   };
 
   async function compose(signal) {

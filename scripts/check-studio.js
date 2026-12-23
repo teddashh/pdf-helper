@@ -25,6 +25,15 @@ async function checkStudio() {
     await page.waitForSelector(".sheet canvas[data-painted]");
     assert.equal(await tiles.count(), 6);
     const click = key => page.click("#ps-"+key);
+    const firstThumb = page.locator(".ps-thumb").first();
+    await firstThumb.focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.evaluate(()=>globalThis.document.activeElement.parentElement.dataset.index),"1");
+    await page.keyboard.press("Shift+End");
+    assert.equal(await page.locator(".sheet.chosen").count(),5);
+    await page.keyboard.press("Home");
+    assert.equal(await page.locator(".sheet.chosen").count(),1);
+    assert.equal(await page.evaluate(()=>globalThis.document.activeElement.parentElement.dataset.index),"0");
     // Cancel before the worker completes. No file or upload may outlive cancellation.
     const wasCancelled = await page.evaluate(() => {
       const doc = globalThis.document;
