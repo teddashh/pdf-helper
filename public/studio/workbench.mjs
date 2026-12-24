@@ -1,7 +1,7 @@
 import {mountDrafts} from "./drafts.mjs";
 import {findPages, inspectPage} from "./review.mjs";
 import { sheetPlan, papers, handouts, PagePlan, maxPages, parseRange } from "./plan.mjs";
-import { openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
+import { composePdf, openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
 
 import {saveProject, readProject} from "./project.mjs";
 
@@ -695,21 +695,7 @@ async function mount() {
 
   async function compose(signal) {
     const pages = get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
-    signal.throwIfAborted();
-    const worker = new Worker(new URL("export-worker.mjs",import.meta.url),{type:"module"});
-    try {
-      const bytes = await abortable(new Promise((resolve,reject) => {
-        worker.onmessage = event => resolve(event.data);
-        worker.onerror = worker.onmessageerror = () => reject(new Error("export"));
-        const inputs = {};
-        for (const {source} of pages) inputs[source] = {file:sources[source].file};
-        worker.postMessage({sources:inputs,pages,layout:get("layout").value});
-      }),signal);
-      if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) || !bytes.length) throw new Error("export");
-      return new Blob([bytes.buffer]).slice(bytes.byteOffset,bytes.byteOffset+bytes.length,"application/pdf");
-    } finally {
-      worker.terminate();
-    }
+    return composePdf(sources,pages,layouts.value,signal);
   }
   if (root.hasAttribute("data-local")) {
     const catalogue = window.pdfCatalogue;

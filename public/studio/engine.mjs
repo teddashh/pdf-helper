@@ -142,3 +142,21 @@ export async function assemble(sources, pages, layout = "pages") {
   }
   return output.save();
 }
+
+export async function composePdf(sources,pages,layout,signal) {
+  signal.throwIfAborted();
+  const worker = new Worker(new URL("export-worker.mjs",import.meta.url),{type:"module"});
+  try {
+    const bytes = await abortable(new Promise((resolve,reject) => {
+      worker.onmessage = event => resolve(event.data);
+      worker.onerror = worker.onmessageerror = () => reject(new Error("export"));
+      const inputs = {};
+      for (const {source} of pages) inputs[source] = {file:sources[source].file};
+      worker.postMessage({sources:inputs,pages,layout});
+    }),signal);
+    if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) || !bytes.length) throw new Error("export");
+    return new Blob([bytes.buffer]).slice(bytes.byteOffset,bytes.byteOffset+bytes.length,"application/pdf");
+  } finally {
+    worker.terminate();
+  }
+}
