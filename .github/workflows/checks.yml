@@ -38,4 +38,5 @@ jobs:
       - run: node scripts/check-browser-pipeline.js
       - run: node scripts/check-drafts.js
       - run: node scripts/check-workflow.js
+      - run: node scripts/check-scan.js
       - run: npm run site:check
