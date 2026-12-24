@@ -337,10 +337,16 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     get("cancel").hidden = !active;
     get("close").disabled = active;
   }
+  function invalidate() {
+    if (!current) return;
+    current = null;
+    get("results").replaceChildren();
+  }
   async function start() {
     if (running || get("config").inert) return;
     running = new AbortController();
     const {signal} = running;
+    invalidate();
     lock(true);
     try {
       const plan = batchPlan ?? validatePipeline(steps,catalogue);
@@ -404,5 +410,5 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     dialog.showModal();
     dialog.scrollTop = 0;
   };
-  return {dialog,get running(){return Boolean(running);}};
+  return {dialog,invalidate,get running(){return Boolean(running);}};
 }

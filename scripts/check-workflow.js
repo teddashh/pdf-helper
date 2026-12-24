@@ -76,6 +76,7 @@ async function checkWorkflow() {
     await page.click("#lang");
     await page.waitForSelector('html[lang^="zh"]');
     await click("open");
+    assert.equal(await page.locator(".wf-download").count(),0,"previous output must expire when Studio changes");
     await page.setViewportSize({width:320,height:740});
     await fit();
     assert.match(await page.textContent("#wf-run"),/執行/);

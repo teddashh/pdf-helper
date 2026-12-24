@@ -200,7 +200,10 @@ async function mount() {
     }
     if (drafts && !busy) {
       const state = [plan.pages,s,get("scope").value,layouts.value];
-      if (state.some((v,i)=>v!==previous[i])) drafts.changed();
+      if (state.some((v,i)=>v!==previous[i])) {
+        workflow?.invalidate();
+        drafts.changed();
+      }
       previous = state;
     }
     const ids = plan.sourceIds;
