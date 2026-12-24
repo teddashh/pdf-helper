@@ -173,13 +173,14 @@ export async function runPipeline(file,steps,config) {
   if (await abortable(file.slice(0,5).text(),signal)!=="%PDF-") throw problem("file",0);
   let source = "/uploads?name="+encodeURIComponent(file instanceof File ? file.name : "studio.pdf");
   let bytes = file.size;
+  const headers = catalogue.draftScope ? {"X-Studio-Scope":catalogue.draftScope} : undefined;
   for (const [index,step] of plan.entries()) {
     const info = {index,total:plan.length,tool:step.tool};
     const notify = (status,job=null)=>onProgress?.({...info,status,jobId:job?.id,percent:job?.percent,message:job?.message});
     const transfer = ()=>AbortSignal.any([signal,AbortSignal.timeout(120000)]);
     signal.throwIfAborted();
     notify(index ? "staging" : "uploading");
-    const upload = await request(source,index,{method:"POST",body:index ? undefined : file,signal:transfer()});
+    const upload = await request(source,index,{method:"POST",headers,body:index ? undefined : file,signal:transfer()});
     if (!uploadId(upload?.id) || upload.kind!=="pdf" || upload.bytes!==bytes) throw problem("result",index);
     const job = await execute(step,upload,index,signal,notify);
     const files = job.result?.files;

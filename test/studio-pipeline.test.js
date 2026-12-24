@@ -140,3 +140,12 @@ test("cancelling while admission is in flight stops the late job without startin
   await stopped.promise;
   assert.deepEqual(queue.list("reader").map(job=>job.status),["cancelled"]);
 });
+
+test("an account switch blocks the next batch upload before creating a job",async t=>{
+  const {runPipeline} = await pipeline();
+  const {queue,requests} = await fixture(t);
+  const switched = {...catalogue(),draftScope:"0".repeat(64)};
+  await assert.rejects(runPipeline(input(),steps,{catalogue:switched}),{code:"auth"});
+  assert.equal(queue.list("reader").length,0);
+  assert.equal(requests.length,1);
+});
