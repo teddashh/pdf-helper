@@ -20,6 +20,24 @@ Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illu
 
 Studio accepts up to 12 PDFs, 60 MiB and 500 pages, counting sources kept for undo. Handle locked files and forms with the dedicated tools first.
 
+### From scans to a print-ready PDF
+
+Open **Workflows**. The six-page sample is ready to use. Choose **Rotate & bind**, then **Run workflow**. Compare the same position before and after each step. The booklet has four sides, including two blank slots. Approve it and download the result, or **Append to Studio** and use Undo to remove the addition. Changing the source or starting another run clears the last single-document result.
+
+- **Current document** uses the active page range and layout. Keep **Original size** if you will impose sheets in the workflow. **Choose a batch of separate PDFs** instead starts from each file independently, with up to 12 inputs totalling 60 MiB. Completed outputs share a separate 60 MiB limit. Download ready PDFs together as a ZIP and release finished files to reclaim space. Replace a failed file and choose **Retry unfinished**. A cancelled run keeps completed batch results.
+- **Static edition** runs rotation, booklets and 2/4/6/9-up handouts inside your browser. **Installed edition** sends inputs to your own server when you run the workflow. It adds OCR, paper sizing, page numbers, borders, text watermarks and compression. Start with **Searchable scans** and select the installed OCR languages. Turn off step approval to avoid downloading intermediate PDFs. The server retains intermediate results in job history. If a submission is unconfirmed, check **My jobs** before retrying.
+- **Save settings** downloads up to eight ordered steps as JSON. Import validates the entire plan before replacing it. Settings contain no PDF bytes but can include watermark or footer text. The following file runs on both editions.
+
+```json
+{"version":1,"steps":[{"tool":"pdf-rotate","options":{"angle":90}},{"tool":"pdf-booklet","options":{"binding":"left","paper":"a4"}}]}
+```
+
+### Local recovery
+
+Add a real PDF and expand **Local recovery**. Autosave starts only after **Enable autosave** or **Restore & resume autosave**. Pick 1 hour, 24 hours or 7 days after the last save. The panel reports draft size, expiry and estimated browser space when available. **Delete draft** stops saving and keeps the open document. Expired drafts are cleaned up during use or on the next visit.
+
+One draft lives in IndexedDB per account and browser profile. It contains full source files. Avoid shared devices. This storage is not encrypted by the app. Clearing browser data or losing the standalone owner cookie can prevent recovery. Save a project file for a durable copy. A changed login blocks draft access and handoffs from the old tab. Reload after signing in. Browser-only printing remains available when the installed catalogue times out.
+
 ### Continue in the local app
 
 Save the project before leaving. **Continue with** sends the composed PDF to a compatible local tool. Reopen a result in Studio or stage it for another job without uploading it again. Cancel a slow editor load, or use Undo and Redo for up to 50 edits, including text replacements. An interrupted drag rolls back.
@@ -110,16 +128,25 @@ npm run smoke
 node scripts/check-chain.js
 node scripts/check-editor.js
 node scripts/check-studio.js
+node scripts/check-drafts.js
+node scripts/check-browser-pipeline.js
+node scripts/check-workflow.js
+node scripts/check-scan.js
+node scripts/check-recovery.js
+node scripts/check-restart.js
 npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-The release passed 620 tests. An independent PDF reader verified all 24 sheet layouts, page text, rotations, omitted pages, link targets and nested bookmarks. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 106 message pairs, 126,713 bytes of top-level assets and 5,258,041 bytes in Studio, including the browser engines and font resources.
+The release passed 632 tests. An independent PDF reader verified all 24 sheet layouts, page text, rotations, omitted pages, link targets and nested bookmarks. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 106 message pairs, 126,713 bytes of top-level assets and 5,258,041 bytes in Studio, including the browser engines and font resources.
+
+The two-part scan and print check exercised all nine operations with two uploads, seven server-side handoffs and nine approvals. Downloads matched approved previews byte for byte. Twelve concurrent submissions covered cancellation, a process restart and exact retrieval of a completed PDF.
 
 Each benchmark used one warm-up and seven alternating measured pairs on this host. The values are medians. Other hardware and documents will give different results.
 
 | Operation | Earlier | Current | Output check |
 |---|---:|---:|---|
+| Select 24 times in a 500-page A4 booklet | 469.0 ms | 42.4 ms | Same page indices, checkboxes, accessibility states and print sides. Only changed tiles update. |
 | Repeat a text search for `coast` across 30 pages in Chromium | 166.7 ms | 2.4 ms | Five copies of the field guide returned identical matches. Only text up to 8,192 UTF-16 code units per page is cached. |
 | Rotate one of six visible pages in Chromium | 86.1 ms | 29.1 ms | Reused five thumbnails. All six images matched pixel for pixel. |
 | Submit and cancel 40 jobs with 2,500 archived and 100 pending | 176.49 ms | 76.18 ms | Matching job states and ordering with separate SQLite indexes for pending work. |
@@ -129,6 +156,9 @@ Use a checkout that contains the earlier Studio revision to reproduce the browse
 
 ```sh
 node scripts/benchmark_queue.js
+selection_base=$(mktemp -d)
+git archive v1.1.0 public | tar -x -C "$selection_base"
+node scripts/benchmark_selection.js "$selection_base"
 before=$(mktemp -d)
 git archive 4565aa3 public | tar -x -C "$before"
 node scripts/benchmark_studio.js "$before"
@@ -141,6 +171,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## License and source
 
-The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.1.0 source](https://github.com/teddashh/pdf-helper/tree/v1.1.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.2.0 source](https://github.com/teddashh/pdf-helper/tree/v1.2.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
 
 Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md#browser-engines) and the license files distributed with each resource. The license above does not apply to documents you process.

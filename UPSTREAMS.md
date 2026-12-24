@@ -1,6 +1,6 @@
 # PDF dependencies and references
 
-Reviewed on 2026-12-23. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
+Reviewed on 2026-12-24. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
 
 ## Runtime
 
@@ -31,28 +31,36 @@ For each upgrade, fetch the pinned npm tarball with `npm pack --ignore-scripts` 
 
 ## Feature comparisons
 
-The original toolbox reference, [jt-doc-tools v1.17.87](https://github.com/jasoncheng7115/jt-doc-tools/commit/0790af6f7e06df8315411efcbcb2b508ce3b3433), added language and layout changes. Its document platform runs a different server and frontend. PDF Helper has independent local workers, input checks, cancellation, a bilingual switch and narrow-screen regression tests. Its job runner does not provide the upstream platform's optional antivirus service, operating-system sandbox or multi-user workspace. Treat untrusted documents accordingly.
+The original toolbox reference, [jt-doc-tools v1.17.91](https://github.com/jasoncheng7115/jt-doc-tools/commit/f8143ca3a45cf4a78c0625107ad7d687411a263e), updated large-file handling, audit records and upload restrictions. Its incoming correspondence reader belongs to a separate document platform. Studio runs its own PDF workers and checks ownership, upload limits and workflow settings before accepting new input.
 
 The following public repositories were active or unarchived at inspection. The new tools use the existing Python worker interface and renderer. No code, interface assets or server components were copied from reference applications.
 
 | Project | Default branch commit | Comparison point |
 |---|---|---|
-| [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | `cb1274f4d695` | Grouping PDF operations and showing required capabilities |
+| [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | `0d61fc372087` | Grouping PDF operations and showing required capabilities |
 | [alam00000/bentopdf](https://github.com/alam00000/bentopdf) | `6436bf48791f` | Searchable catalogue and local processing |
 | [pdfarranger/pdfarranger](https://github.com/pdfarranger/pdfarranger) | `086de613894a` | Page order, rotations and splitting spreads |
 | [torakiki/pdfsam](https://github.com/torakiki/pdfsam) | `bb49b8710d16` | Alternating front and back scan stacks |
 | [pdfcpu/pdfcpu](https://github.com/pdfcpu/pdfcpu) | `a21a372de686` | Booklet imposition and sheet layout |
 | [qpdf/qpdf](https://github.com/qpdf/qpdf) | `007cd91a12f3` | Page selection and structural inspection |
-| [ocrmypdf/OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) | `849d26da042f` | OCR orientation and searchable text |
+| [ocrmypdf/OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) | `67f3b3d512a5` | OCR orientation and searchable text |
 | [vslavik/diff-pdf](https://github.com/vslavik/diff-pdf) | `26181db40f57` | Visual comparison and highlighted changes |
 | [pymupdf/PyMuPDF](https://github.com/pymupdf/PyMuPDF) | `cd8be6339b0a` | Rendering, document editing and contiguous page insertion |
-| [py-pdf/pypdf](https://github.com/py-pdf/pypdf) | `a9178664fa61` | Page selection, merging and metadata |
+| [py-pdf/pypdf](https://github.com/py-pdf/pypdf) | `efd8b5e46d40` | Page selection, merging and metadata |
 | [pdfme/pdfme](https://github.com/pdfme/pdfme) | `272f7dce3b0f` | Form fields and document generation |
-| [LibreOffice/core](https://github.com/LibreOffice/core) | `56fafde25cfe` | Headless Office conversion |
+| [LibreOffice/core](https://github.com/LibreOffice/core) | `b45288a16f14` | Headless Office conversion |
 | [tesseract-ocr/tesseract](https://github.com/tesseract-ocr/tesseract) | `86c6c547f937` | OCR language packs |
 | [Hopding/pdf-lib](https://github.com/Hopding/pdf-lib) | `93dd36e85aa6` | Browser-facing document manipulation |
-| [mozilla/pdf.js](https://github.com/mozilla/pdf.js) | `fee7cd0a70f9` | Page rendering and navigation |
+| [mozilla/pdf.js](https://github.com/mozilla/pdf.js) | `720481433193` | Page rendering and navigation |
 
+
+## 1.2.0 integration checks
+
+Checked 16 comparison repositories. Recent changes included PDF.js accessibility tests, pypdf clipping, OCRmyPDF 17.16, LibreOffice HTML import and Stirling PDF dependencies. These projects inform feature comparisons. The nine direct Python packages, pdf-lib and pdfjs-dist matched their released versions at inspection. The development toolchain now runs ESLint 10 with its recommended rules.
+
+[Workflow validation](public/studio/pipeline.mjs) restricts each operation to one PDF input and one output. The [browser implementation](public/studio/browser-pipeline.mjs) uses the same page plan and assembly worker as direct export. Installed workflows stage intermediate results under the current owner. A request using `X-Studio-Scope` must match the signed-in owner. The header never grants access. `GET /api/apps/doctools/studio-scope` returns 204 for a match. Browser drafts never travel with that check.
+
+The [scan test](scripts/check-scan.js) checks OCR text, page geometry, numbering, watermark, border pixels, compression and download bytes. The [restart test](scripts/check-restart.js) checks interrupted work in a fresh process using the same temporary SQLite database. Python zipfile independently checks the browser archive format.
 
 ## 1.1.0 integration checks
 
