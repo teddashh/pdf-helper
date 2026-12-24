@@ -211,7 +211,7 @@ async function mount() {
     chapter.value = title;
     get("weave").disabled = busy;
     get("backs").disabled = busy;
-    openFlow.disabled = !workflow || get("export").disabled;
+    openFlow.disabled = busy || !workflow;
     get("send").disabled = get("export").disabled;
     get("add").disabled = get("open").disabled = busy;
     get("save").disabled = busy || !n;
@@ -582,11 +582,12 @@ async function mount() {
     drafts.setBusy(busy);
     workflow = mountWorkflow({
       ui,server:installed && data,compose,download,
+      canCompose:()=>!get("export").disabled,
       description:()=>[get("title").textContent,get("scope"),layouts].map(value=>
         typeof value==="string" ? value : value.querySelector("option:checked").textContent).join(" · "),
       append:file=>load([file],null,"",false,true)
     });
-    openFlow.disabled = get("export").disabled;
+    openFlow.disabled = busy;
   });
 
   const projectFile = /** @type {HTMLInputElement} */ (document.getElementById("ps-project"));

@@ -108,6 +108,12 @@
     <h2 id="wf-title" data-zh="多步流程">Workflows</h2>
     <button id="wf-close" data-zh="關閉">Close</button>
   </header>
+  <section id="wf-source" class="wf-line">
+    <button id="wf-choose" data-zh="選取多份 PDF 分別處理">Choose a batch of separate PDFs</button>
+    <input id="wf-batch" type="file" accept="application/pdf,.pdf" multiple hidden>
+    <b id="wf-count"></b>
+    <button id="wf-clear" hidden data-zh="清除檔案與結果">Clear files and results</button>
+  </section>
   <section id="wf-config">
     <p id="wf-mode"></p>
     <div class="wf-line">
@@ -136,6 +142,7 @@
     <p id="wf-status" role="status"></p>
     <button id="wf-cancel" hidden data-zh="取消">Cancel</button>
     <button class="btn" id="wf-approve" hidden data-zh="確認結果">Approve</button>
+    <button class="btn" id="wf-retry" hidden data-zh="只重跑未完成的檔案">Retry unfinished</button>
     <button class="btn" id="wf-run" data-zh="執行流程">Run workflow</button>
   </footer>
 </dialog>

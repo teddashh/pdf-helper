@@ -1,4 +1,4 @@
-import {openSource,drawPage,abortable} from "./engine.mjs";
+import {maxBytes,openSource,drawPage,abortable} from "./engine.mjs";
 import {runPipeline,validatePipeline,pipelineFields,pipelineTools} from "./pipeline.mjs";
 import {browserCatalogue,runBrowserPipeline} from "./browser-pipeline.mjs";
 
@@ -109,7 +109,7 @@ async function compare(before,after,signal,ui) {
   }
 }
 
-export function mountWorkflow({ui,server,compose,append,download,description}) {
+export function mountWorkflow({ui,server,compose,append,download,canCompose,description}) {
   const dialog = /** @type {HTMLDialogElement} */(document.getElementById("wf-dialog"));
   const preset = /** @type {HTMLSelectElement} */(document.getElementById("wf-preset"));
   const catalogue = server || browserCatalogue;
@@ -129,6 +129,10 @@ export function mountWorkflow({ui,server,compose,append,download,description}) {
   const recipe = id=>/** @type {string[]} */(presets.find(row=>row[0]===id)?.[3] ?? [available[0]]).map(make);
   let steps = recipe(initial);
   let running;
+  let batch = [];
+  let batchPlan;
+  let current;
+  let discarded = 0;
   function status(text,error=false) {
     get("status").textContent = text;
     get("status").classList.toggle("error",error);
@@ -211,7 +215,7 @@ export function mountWorkflow({ui,server,compose,append,download,description}) {
     } catch(e) { status(explain(e.code ? e : new Error("plan")),true); }
     finally { get("config").inert = false; }
   };
-  function showResult(file,name) {
+  function showResult(file,name,entry=null) {
     const row = create("div");
     row.className = "wf-line";
     const save = document.createElement("button");
@@ -226,9 +230,88 @@ export function mountWorkflow({ui,server,compose,append,download,description}) {
       await append(new File([file],name,{type:"application/pdf"}));
     };
     row.append(create("strong",name+" · "+Math.ceil(file.size/1024)+" KiB"),save,add);
+    if (entry) {
+      const remove = document.createElement("button");
+      remove.textContent = ui("Release","釋放");
+      remove.onclick = ()=>{
+        if (!confirm(ui("Discard this output from memory?","從記憶體釋放這份結果？"))) return;
+        batch.splice(batch.indexOf(entry),1);
+        discarded++;
+        refresh();
+      };
+      row.append(remove);
+    }
     get("results").append(row);
   }
-  async function execute(file,plan,signal) {
+  function pending(entry) {
+    const row = create("div");
+    row.className = "wf-line";
+    row.append(create("strong",entry.file.name),entry.error || ui("Waiting","等待中"));
+    if (entry.error) {
+      const replace = document.createElement("input");
+      replace.type = "file";
+      replace.accept = "application/pdf,.pdf";
+      replace.className = "wf-replace";
+      replace.hidden = true;
+      const change = document.createElement("button");
+      change.textContent = ui("Replace file","更換檔案");
+      change.onclick = ()=>replace.click();
+      replace.onchange = ()=>{
+        const replacement = replace.files[0];
+        replace.value = "";
+        if (!replacement || running) return;
+        if (batch.reduce((sum,item)=>sum+(item===entry ? replacement.size : (item.file?.size || 0)),0)>maxBytes) {
+          return status(explain(new Error("limit")),true);
+        }
+        entry.file = replacement;
+        entry.error = "";
+        refresh();
+      };
+      row.append(change,replace);
+    }
+    get("results").append(row);
+  }
+  function refresh() {
+    const from = batch.length ? ui("Separate files, original pages","各檔獨立處理，使用原頁面") : description();
+    get("mode").textContent = from+" · "+(server ?
+      ui("Run sends the PDF to this server. Intermediate results appear in job history.","執行時會將 PDF 送至此主機，中間結果會留在作業紀錄。") :
+      ui("Processed in this browser. Printing removes annotations and links.","完全在瀏覽器內處理。列印排版會移除註解與連結。"));
+    get("results").replaceChildren();
+    if (current) showResult(current,"studio-result.pdf");
+    const done = batch.filter(entry=>entry.output).length;
+    get("count").textContent = batch.length ? ui("Ready ","已完成 ")+done+" / "+batch.length : ui("12 files · 60 MiB","12 份 · 60 MiB");
+    get("clear").hidden = !current && !batch.length && !batchPlan;
+    get("choose").disabled = !!batchPlan;
+    get("run").disabled = !batch.length && !canCompose();
+    get("config").hidden = get("run").hidden = !!running || !!batchPlan;
+    get("retry").hidden = !!running || !batchPlan || batch.length===done;
+    for (const entry of batch) {
+      if (entry.output) showResult(entry.output,entry.name,entry);
+      else pending(entry);
+    }
+  }
+  function clear() {
+    batch = [];
+    batchPlan = null;
+    current = null;
+    discarded = 0;
+    status("");
+    refresh();
+  }
+  get("clear").onclick = clear;
+  get("choose").onclick = ()=>input("batch").click();
+  input("batch").onchange = ()=>{
+    const files = [...input("batch").files];
+    input("batch").value = "";
+    if (!files.length || running || batchPlan) return;
+    if (files.length>12 || files.reduce((n,f)=>n+f.size,0)>maxBytes) {
+      return status(ui("Choose up to 12 PDFs and 60 MiB in total.","最多選擇 12 份 PDF，合計 60 MiB。"),true);
+    }
+    clear();
+    batch = files.map((file,index)=>({file,index}));
+    refresh();
+  };
+  async function execute(file,plan,signal,prefix="") {
     let before = file;
     return run(file,plan,{catalogue,signal,
       onProgress:({index,total,status:phase,tool,percent})=>{
@@ -236,7 +319,7 @@ export function mountWorkflow({ui,server,compose,append,download,description}) {
           running:ui("Processing","處理中"),queued:ui("Queued","等待中"),review:ui("Review","請比對"),
           uploading:ui("Sending PDF","傳送中"),staging:ui("Preparing","準備中"),done:ui("Done","已完成")
         }[phase];
-        status((index+1)+" / "+total+" · "+label(spec(tool))+" · "+verb+(Number.isFinite(percent) ? " "+percent+"%" : ""));
+        status(prefix+(index+1)+" / "+total+" · "+label(spec(tool))+" · "+verb+(Number.isFinite(percent) ? " "+percent+"%" : ""));
       },
       review:input("review").checked ? async current=>{
         const accepted = await compare(before,current,signal,ui);
@@ -246,25 +329,53 @@ export function mountWorkflow({ui,server,compose,append,download,description}) {
     });
   }
   function lock(active) {
-    get("run").hidden = get("config").hidden = active;
+    get("source").hidden = active;
+    get("retry").hidden = get("run").hidden = get("config").hidden = active;
     get("results").inert = active;
     get("cancel").hidden = !active;
     get("close").disabled = active;
   }
-  get("run").onclick = async ()=>{
+  async function start() {
     if (running || get("config").inert) return;
     running = new AbortController();
+    const {signal} = running;
     lock(true);
     try {
-      const plan = validatePipeline(steps,catalogue);
+      const plan = batchPlan ?? validatePipeline(steps,catalogue);
       status(ui("Preparing PDF…","準備 PDF…"));
-      const file = await compose(AbortSignal.any([running.signal,AbortSignal.timeout(120000)]));
-      const output = await execute(file,plan,running.signal);
-      get("results").replaceChildren();
-      showResult(output,"studio-result.pdf");
+      if (!batch.length) {
+        const file = await compose(AbortSignal.any([signal,AbortSignal.timeout(120000)]));
+        current = await execute(file,plan,signal);
+        return;
+      }
+      batchPlan = plan;
+      let bytes = batch.reduce((sum,item)=>sum+(item.output?.size || 0),0);
+      for (const item of batch) {
+        if (item.output) continue;
+        signal.throwIfAborted();
+        const prefix = (item.index+1)+"/"+(batch.length+discarded)+" · "+item.file.name+" · ";
+        try {
+          const output = await execute(item.file,plan,signal,prefix);
+          if (bytes+output.size>maxBytes) {
+            item.error = ui("Download and release finished files to free space.","請先下載並釋放完成的檔案以騰出空間。");
+            continue;
+          }
+          item.output = output;
+          item.name = (item.index+1)+"-"+item.file.name.replace(/[.]pdf$/i,"")+"-result.pdf";
+          bytes += output.size;
+          item.file = null;
+        } catch(error) {
+          if (signal.aborted || error.name==="AbortError") throw error;
+          item.error = explain(error);
+          if (["unconfirmed","auth","network"].includes(error.code)) break;
+        } finally { refresh(); }
+      }
+      const incomplete = batch.some(entry=>!entry.output);
+      status(incomplete ? ui("Review unfinished files below.","請檢查未完成的檔案。") : ui("All PDFs ready","所有 PDF 已完成"),incomplete);
     } catch (error) { status(explain(error),error.name!=="AbortError"); }
-    finally { running = null; lock(false); }
-  };
+    finally { running = null; lock(false); refresh(); }
+  }
+  get("run").onclick = get("retry").onclick = start;
   get("cancel").onclick = ()=>running?.abort();
   dialog.oncancel = event=>{ if (running) { event.preventDefault(); running.abort(); } };
   get("close").onclick = ()=>dialog.close();
@@ -272,9 +383,7 @@ export function mountWorkflow({ui,server,compose,append,download,description}) {
     preset.replaceChildren(new Option(ui("Choose a preset…","選擇範本…"),""));
     preset.options[0].disabled = true;
     for (const [id,en,zh] of presets) preset.add(new Option(ui(en,zh),String(id)));
-    get("mode").textContent = description()+" · "+(server ?
-      ui("Run sends the PDF to this server. Intermediate results appear in job history.","執行時會將 PDF 送至此主機，中間結果會留在作業紀錄。") :
-      ui("Processed in this browser. Printing removes annotations and links.","完全在瀏覽器內處理。列印排版會移除註解與連結。"));
+    refresh();
     render();
     status("");
     dialog.showModal();
