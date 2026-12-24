@@ -5,6 +5,7 @@
   <div class="ps-open"><input id="ps-files" type="file" accept="application/pdf,.pdf" multiple hidden>
     <button class="btn" id="ps-add" data-icon="add"><span data-zh="加入 PDF">Add PDFs</span></button>
     <input id="ps-project" type="file" accept=".pdfstudio" hidden>
+    <button id="wf-open" disabled data-zh="多步流程">Workflows</button>
     <button id="ps-open" data-zh="開啟專案">Open project</button>
     <button id="ps-save" data-zh="儲存專案">Save project</button>
     <button id="ps-reset" data-zh="清空">Clear</button>
@@ -101,4 +102,40 @@
     <button id="ps-close" data-icon="close"><span data-zh="關閉">Close</span></button>
   </div>
   <div id="ps-canvas"></div>
+</dialog>
+<dialog id="wf-dialog" aria-labelledby="wf-title">
+  <header>
+    <h2 id="wf-title" data-zh="多步流程">Workflows</h2>
+    <button id="wf-close" data-zh="關閉">Close</button>
+  </header>
+  <section id="wf-config">
+    <p id="wf-mode"></p>
+    <div class="wf-line">
+      <label><span data-zh="套用範本">Start from</span>
+        <select id="wf-preset" class="input"></select>
+      </label>
+      <button id="wf-import" data-zh="匯入設定">Import settings</button>
+      <input id="wf-settings" type="file" hidden accept=".json">
+      <button id="wf-save" data-zh="下載設定">Save settings</button>
+    </div>
+    <ol id="wf-steps"></ol>
+    <div class="wf-line">
+      <button id="wf-add" data-zh="＋ 加入步驟">+ Add step</button>
+      <label><input id="wf-review" type="checkbox" checked> <span data-zh="逐步比對並確認">Compare and approve each step</span></label>
+    </div>
+  </section>
+  <section id="wf-reviewer" hidden>
+    <div id="wf-proof"></div>
+    <div class="wf-line">
+      <button id="wf-prev" data-zh="上一頁">Previous</button><b id="wf-page"></b>
+      <button id="wf-next" data-zh="下一頁">Next</button>
+    </div>
+  </section>
+  <section id="wf-results"></section>
+  <footer>
+    <p id="wf-status" role="status"></p>
+    <button id="wf-cancel" hidden data-zh="取消">Cancel</button>
+    <button class="btn" id="wf-approve" hidden data-zh="確認結果">Approve</button>
+    <button class="btn" id="wf-run" data-zh="執行流程">Run workflow</button>
+  </footer>
 </dialog>

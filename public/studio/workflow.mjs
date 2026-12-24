@@ -1,0 +1,284 @@
+import {openSource,drawPage,abortable} from "./engine.mjs";
+import {runPipeline,validatePipeline,pipelineFields,pipelineTools} from "./pipeline.mjs";
+import {browserCatalogue,runBrowserPipeline} from "./browser-pipeline.mjs";
+
+const get = id=>/** @type {HTMLButtonElement} */(document.getElementById("wf-"+id));
+const input = id=>/** @type {HTMLInputElement} */(document.getElementById("wf-"+id));
+const create = (tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
+
+function setting(field,options,label) {
+  const {key,type,choices} = field;
+  const value = options[key] ?? field.default;
+  if (type==="multi") {
+    const group = document.createElement("fieldset");
+    group.append(create("legend",label(field)));
+    for (const choice of choices) {
+      const item = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = value.includes(choice.value);
+      box.onchange = ()=> {
+        const selected = new Set(options[key] ?? value);
+        if (box.checked) selected.add(choice.value);
+        else selected.delete(choice.value);
+        options[key] = [...selected];
+      };
+      item.append(box,label(choice));
+      group.append(item);
+    }
+    return group;
+  }
+  const row = document.createElement("label");
+  row.append(label(field));
+  if (type==="select") {
+    const select = document.createElement("select");
+    select.className = "input";
+    for (const choice of choices) select.add(new Option(label(choice),choice.value));
+    select.value = value;
+    select.onchange = ()=>{ options[key] = select.value; };
+    row.append(select);
+  } else {
+    const control = document.createElement("input");
+    control.type = type;
+    if (type==="checkbox") {
+      control.checked = value;
+      control.onchange = ()=>{ options[key] = control.checked; };
+      row.prepend(control);
+    } else {
+      control.className = "input";
+      control.placeholder = field.placeholder || "";
+      if (type==="number") {
+        control.min = field.min;
+        control.max = field.max;
+        control.step = key==="width" ? "0.1" : "1";
+      } else control.maxLength = field.maxLength ?? 1024;
+      control.value = value ?? "";
+      control.oninput = ()=>{ options[key] = type==="number" ? control.valueAsNumber : control.value; };
+      row.append(control);
+    }
+  }
+  return row;
+}
+
+// Paint a fresh pair before accepting approval. Page counts can change at every step.
+async function compare(before,after,signal,ui) {
+  const sources = [];
+  const proof = get("proof");
+  const approve = get("approve");
+  const previous = get("prev");
+  const next = get("next");
+  const timeout = ()=>AbortSignal.any([signal,AbortSignal.timeout(60000)]);
+  try {
+    for (const file of [before,after]) sources.push(await openSource(file,timeout()));
+    const total = Math.max(...sources.map(source=>source.pdf.numPages));
+    let position = 0;
+    for (;;) {
+      previous.disabled = next.disabled = approve.disabled = true;
+      const pair = [];
+      const draw = timeout();
+      for (const [index,source] of sources.entries()) {
+        const fig = document.createElement("figure");
+        const count = source.pdf.numPages;
+        fig.append(create("figcaption",(index ? ui("After","處理後") : ui("Before","處理前"))+" · "+count));
+        if (position<count) {
+          const canvas = document.createElement("canvas");
+          await drawPage([source],{source:0,index:position,angle:0},canvas,1080,draw);
+          fig.append(canvas);
+        } else fig.append(ui("No corresponding page","無對應頁"));
+        pair.push(fig);
+      }
+      proof.replaceChildren(...pair);
+      get("reviewer").hidden = approve.hidden = false;
+      get("page").textContent = (position+1)+" / "+total+" · "+ui("Output","輸出")+" "+Math.min(position+1,sources[1].pdf.numPages)+" / "+sources[1].pdf.numPages;
+      previous.disabled = position===0;
+      next.disabled = position===total-1;
+      approve.disabled = false;
+      const step = await abortable(new Promise(resolve=>{
+        previous.onclick = ()=>resolve(-1);
+        next.onclick = ()=>resolve(1);
+        approve.onclick = ()=>resolve(0);
+      }),signal);
+      if (!step) return true;
+      position += step;
+    }
+  } finally {
+    approve.hidden = get("reviewer").hidden = true;
+    previous.onclick = next.onclick = approve.onclick = null;
+    proof.replaceChildren();
+    await Promise.allSettled(sources.map(source=>abortable(source.pdf.loadingTask.destroy(),AbortSignal.timeout(5000))));
+  }
+}
+
+export function mountWorkflow({ui,server,compose,append,download,description}) {
+  const dialog = /** @type {HTMLDialogElement} */(document.getElementById("wf-dialog"));
+  const preset = /** @type {HTMLSelectElement} */(document.getElementById("wf-preset"));
+  const catalogue = server || browserCatalogue;
+  const run = server ? runPipeline : runBrowserPipeline;
+  const spec = id=>catalogue.tools.find(tool=>tool.id===id);
+  const available = pipelineTools.filter(id=>spec(id)?.ready && spec(id).accepts.includes("pdf") &&
+    !spec(id).limits?.some(limit=>limit.level==="blocked"));
+  const label = item=>ui(item.en,item.zh);
+  const presets = [
+    ["scan","Searchable scans","掃描件辨識與編頁",["pdf-ocr","pdf-page-size","pdf-pageno"]],
+    ["share","Number & compress","編頁並壓縮",["pdf-pageno","pdf-compress"]],
+    ["fold","Rotate & bind","旋轉後裝訂",["pdf-rotate","pdf-booklet"]],
+    ["handout","Handouts","列印講義",["pdf-nup"]],
+  ].filter(item=>/** @type {string[]} */(item[3]).every(id=>available.includes(id)));
+  const make = tool=>({tool,options:{}});
+  const initial = server ? "share" : "fold";
+  const recipe = id=>/** @type {string[]} */(presets.find(row=>row[0]===id)?.[3] ?? [available[0]]).map(make);
+  let steps = recipe(initial);
+  let running;
+  function status(text,error=false) {
+    get("status").textContent = text;
+    get("status").classList.toggle("error",error);
+  }
+  function explain(e) {
+    const cause = e.name==="AbortError" ? ui("Cancelled","已取消") :
+      e.name==="TimeoutError" ? ui("Timed out. Check recent jobs before retrying.","已逾時，重試前請檢查作業紀錄。") :
+      ({
+        option:ui("Check this setting","請檢查設定"),unavailable:ui("Unavailable step","步驟無法在此執行"),
+        plan:ui("Invalid workflow settings","流程設定無效"),file:ui("Cannot read this PDF","無法讀取這份 PDF"),
+        limit:ui("File or page limit exceeded","超過檔案或頁數上限"),network:ui("Connection lost","連線中斷"),
+        unconfirmed:ui("Check job history before retrying","無法確認送出結果，重試前請查看作業紀錄"),
+        auth:ui("Sign in again","請重新登入"),form:ui("Flatten forms first","請先固定表單欄位"),
+        result:ui("Invalid output","輸出檔無效"),expired:ui("Result expired","結果已到期"),
+        failed:e.message
+      }[e.code || e.message] || ui("Could not process PDF","無法處理 PDF"));
+    return (Number.isInteger(e.index) ? ui("Step ","步驟 ")+(e.index+1)+" · " : "")+cause+(e.field ? " · "+e.field : "");
+  }
+  function render() {
+    get("steps").replaceChildren(...steps.map(({tool,options},i)=>{
+      const row = document.createElement("li");
+      const line = create("div");
+      line.className = "wf-line";
+      const select = document.createElement("select");
+      select.className = "wf-tool input";
+      select.setAttribute("aria-label",ui("Step ","步驟 ")+(i+1));
+      for (const id of available) select.add(new Option(label(spec(id)),id));
+      select.value = tool;
+      select.onchange = ()=>{ steps[i] = make(select.value); render(); };
+      line.append(select);
+      for (const [move,delta,caption] of /** @type {[string,number,string][]} */([
+        ["up",-1,ui("↑ Up","↑ 上移")],["down",1,ui("↓ Down","↓ 下移")],["remove",0,ui("Remove","移除")]
+      ])) {
+        const action = document.createElement("button");
+        action.textContent = caption;
+        action.dataset.move = move;
+        action.disabled = delta ? !steps[i+delta] : steps.length===1;
+        action.onclick = ()=>{
+          const [entry] = steps.splice(i,1);
+          if (delta) steps.splice(i+delta,0,entry);
+          render();
+        };
+        line.append(action);
+      }
+      const fields = create("div");
+      fields.className = "wf-fields";
+      for (const key of pipelineFields[tool]) fields.append(setting(spec(tool).options.find(f=>f.key===key),options,label));
+      row.append(line,fields);
+      return row;
+    }));
+    get("add").disabled = steps.length>=8;
+    preset.value = "";
+  }
+  preset.onchange = ()=>{ steps = recipe(preset.value); render(); };
+  get("add").onclick = ()=>{
+    steps.push(make(available[0]));
+    render();
+    get("steps").lastElementChild.querySelector("select").focus();
+  };
+  get("save").onclick = ()=>{
+    try {
+      const plan = validatePipeline(steps,catalogue);
+      download(new Blob([JSON.stringify({version:1,steps:plan},null,2)],{type:"application/json"}),"pdf-workflow.json");
+      status(ui("Settings include any watermark and footer text.","設定檔包含浮水印及頁尾文字。"));
+    } catch(e) { status(explain(e),true); }
+  };
+  get("import").onclick = ()=>input("settings").click();
+  input("settings").onchange = async ()=>{
+    const file = input("settings").files[0];
+    if (!file) return;
+    input("settings").value = "";
+    get("config").inert = true;
+    try {
+      if (file.size>65536) throw new Error("plan");
+      const data = JSON.parse(await file.text());
+      if (data?.version!==1) throw new Error("plan");
+      steps = validatePipeline(data.steps,catalogue);
+      render();
+      status(ui("Settings loaded. Review before running.","已讀取設定，執行前請確認。"));
+    } catch(e) { status(explain(e.code ? e : new Error("plan")),true); }
+    finally { get("config").inert = false; }
+  };
+  function showResult(file,name) {
+    const row = create("div");
+    row.className = "wf-line";
+    const save = document.createElement("button");
+    save.className = "wf-download";
+    save.textContent = ui("Download","下載");
+    save.onclick = ()=>download(file,name);
+    const add = document.createElement("button");
+    add.className = "wf-append";
+    add.textContent = ui("Append to Studio","附加至工作台");
+    add.onclick = async ()=>{
+      dialog.close();
+      await append(new File([file],name,{type:"application/pdf"}));
+    };
+    row.append(create("strong",name+" · "+Math.ceil(file.size/1024)+" KiB"),save,add);
+    get("results").append(row);
+  }
+  async function execute(file,plan,signal) {
+    let before = file;
+    return run(file,plan,{catalogue,signal,
+      onProgress:({index,total,status:phase,tool,percent})=>{
+        const verb = {
+          running:ui("Processing","處理中"),queued:ui("Queued","等待中"),review:ui("Review","請比對"),
+          uploading:ui("Sending PDF","傳送中"),staging:ui("Preparing","準備中"),done:ui("Done","已完成")
+        }[phase];
+        status((index+1)+" / "+total+" · "+label(spec(tool))+" · "+verb+(Number.isFinite(percent) ? " "+percent+"%" : ""));
+      },
+      review:input("review").checked ? async current=>{
+        const accepted = await compare(before,current,signal,ui);
+        before = current;
+        return accepted;
+      } : undefined,
+    });
+  }
+  function lock(active) {
+    get("run").hidden = get("config").hidden = active;
+    get("results").inert = active;
+    get("cancel").hidden = !active;
+    get("close").disabled = active;
+  }
+  get("run").onclick = async ()=>{
+    if (running || get("config").inert) return;
+    running = new AbortController();
+    lock(true);
+    try {
+      const plan = validatePipeline(steps,catalogue);
+      status(ui("Preparing PDF…","準備 PDF…"));
+      const file = await compose(AbortSignal.any([running.signal,AbortSignal.timeout(120000)]));
+      const output = await execute(file,plan,running.signal);
+      get("results").replaceChildren();
+      showResult(output,"studio-result.pdf");
+    } catch (error) { status(explain(error),error.name!=="AbortError"); }
+    finally { running = null; lock(false); }
+  };
+  get("cancel").onclick = ()=>running?.abort();
+  dialog.oncancel = event=>{ if (running) { event.preventDefault(); running.abort(); } };
+  get("close").onclick = ()=>dialog.close();
+  get("open").onclick = ()=>{
+    preset.replaceChildren(new Option(ui("Choose a preset…","選擇範本…"),""));
+    preset.options[0].disabled = true;
+    for (const [id,en,zh] of presets) preset.add(new Option(ui(en,zh),String(id)));
+    get("mode").textContent = description()+" · "+(server ?
+      ui("Run sends the PDF to this server. Intermediate results appear in job history.","執行時會將 PDF 送至此主機，中間結果會留在作業紀錄。") :
+      ui("Processed in this browser. Printing removes annotations and links.","完全在瀏覽器內處理。列印排版會移除註解與連結。"));
+    render();
+    status("");
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  };
+  return {dialog,get running(){return Boolean(running);}};
+}

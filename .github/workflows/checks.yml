@@ -35,4 +35,7 @@ jobs:
       - run: node scripts/check-chain.js
       - run: node scripts/check-editor.js
       - run: node scripts/check-studio.js
+      - run: node scripts/check-browser-pipeline.js
+      - run: node scripts/check-drafts.js
+      - run: node scripts/check-workflow.js
       - run: npm run site:check

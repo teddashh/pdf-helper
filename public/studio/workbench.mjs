@@ -1,3 +1,4 @@
+import {mountWorkflow} from "./workflow.mjs";
 import {mountDrafts} from "./drafts.mjs";
 import {findPages, inspectPage} from "./review.mjs";
 import { sheetPlan, papers, handouts, PagePlan, maxPages, parseRange } from "./plan.mjs";
@@ -113,6 +114,8 @@ async function mount() {
   let plan = new PagePlan();
   let sample = false;
   let busy = false;
+  let workflow;
+  const openFlow = /** @type {HTMLButtonElement} */(document.getElementById("wf-open"));
   let drafts;
   let previous = [];
   let wasBusy;
@@ -208,6 +211,7 @@ async function mount() {
     chapter.value = title;
     get("weave").disabled = busy;
     get("backs").disabled = busy;
+    openFlow.disabled = !workflow || get("export").disabled;
     get("send").disabled = get("export").disabled;
     get("add").disabled = get("open").disabled = busy;
     get("save").disabled = busy || !n;
@@ -455,6 +459,7 @@ async function mount() {
   root.ondragleave = e => { if (!root.contains(/** @type {Node} */ (e.relatedTarget))) unmark(); };
   root.ondrop = e => {
     e.preventDefault();
+    if (workflow?.dialog.open) return;
     unmark();
     if (e.dataTransfer.files.length) void load([...e.dataTransfer.files]);
     else if (dropAt >= 0 && e.dataTransfer.types.includes("application/x-page-move")) edit(dropAt);
@@ -482,7 +487,7 @@ async function mount() {
     get("layout").value = "pages";
   }
 
-  async function load(incoming, url = null, filename = "", demo = false) {
+  async function load(incoming, url = null, filename = "", demo = false, append = false) {
     if (busy) return notice(ui("Finish the current operation before adding files.","請等目前操作完成再加入檔案。"),true);
     const project = incoming.length === 1 && /\.pdfstudio$/i.test(incoming[0].name);
     if (project && changed() && !confirm(ui("Replace the current layout and its history?","取代目前的排版與復原紀錄？"))) return;
@@ -528,7 +533,7 @@ async function mount() {
         if (![...root.querySelectorAll("#ps-layout option")].some(o=>o.getAttribute("value") === manifest.layout)) throw new Error("project");
         incoming = saved.files;
       }
-      const current = sample || project ? [] : [...plan.retainedSources(false)].map(id => sources[id]);
+      const current = (sample && !append) || project ? [] : [...plan.retainedSources(false)].map(id => sources[id]);
       const total = [...current.map(item => item.file), ...incoming];
       if (total.length > 12 || total.reduce((n, f) => n + f.size, 0) > maxBytes) throw new Error("limit");
       let count = current.reduce((n,s) => n + s.pdf.numPages,0);
@@ -541,7 +546,7 @@ async function mount() {
       signal.throwIfAborted();
       const counts = additions.map(s => s.pdf.numPages);
       const restored = project ? PagePlan.restore(manifest,counts) : null;
-      if (sample || project) discard();
+      if ((sample && !append) || project) discard();
       if (restored) {
         plan = restored;
         get("scope").value = manifest.scope;
@@ -575,6 +580,13 @@ async function mount() {
     });
     wasBusy = busy;
     drafts.setBusy(busy);
+    workflow = mountWorkflow({
+      ui,server:installed && data,compose,download,
+      description:()=>[get("title").textContent,get("scope"),layouts].map(value=>
+        typeof value==="string" ? value : value.querySelector("option:checked").textContent).join(" · "),
+      append:file=>load([file],null,"",false,true)
+    });
+    openFlow.disabled = get("export").disabled;
   });
 
   const projectFile = /** @type {HTMLInputElement} */ (document.getElementById("ps-project"));
@@ -681,7 +693,7 @@ async function mount() {
     if (e.key === "ArrowRight") get("forward").click();
   };
   root.onkeydown = e => {
-    if (view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
+    if (workflow?.dialog.open || view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === "z") {
       e.preventDefault();
@@ -728,7 +740,7 @@ async function mount() {
     }
   };
   window.addEventListener("beforeunload", e => {
-    if (!sample && changed()) { e.preventDefault(); e.returnValue = true; }
+    if (workflow?.running || (!sample && changed())) { e.preventDefault(); e.returnValue = true; }
   });
 }
 mount().catch(() => {
