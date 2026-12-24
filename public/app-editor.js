@@ -199,16 +199,11 @@
     } catch (e) {
       if (epoch === documentEpoch) say(controller.signal.aborted ? t("dt.status.cancelled") : e.message);
       if (pending && (signal.aborted || e.name === "TimeoutError")) {
-        try {
-          const response = await fetch(API+"/jobs/"+encodeURIComponent(pending)+"/cancel",{
-            method:"POST",signal:AbortSignal.timeout(30000)
-          });
-          if (!response.ok) throw new Error("cancel");
-        } catch {
-          if (epoch === documentEpoch) say(t("dt.cancelFailed"));
-        } finally {
-          document.dispatchEvent(new CustomEvent("doctools:job"));
-        }
+        const cancelled = await fetch(API+"/jobs/"+encodeURIComponent(pending)+"/cancel",{
+          method:"POST",signal:AbortSignal.timeout(30000)
+        }).then(response=>response.ok,()=>false);
+        if (!cancelled && epoch === documentEpoch) say(t("dt.cancelFailed"));
+        document.dispatchEvent(new CustomEvent("doctools:job"));
       }
     } finally {
       if (opening === controller) {
