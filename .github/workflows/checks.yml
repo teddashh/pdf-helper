@@ -40,4 +40,5 @@ jobs:
       - run: node scripts/check-workflow.js
       - run: node scripts/check-scan.js
       - run: node scripts/check-recovery.js
+      - run: node scripts/check-restart.js
       - run: npm run site:check
