@@ -97,6 +97,9 @@ async function checkWorkflow() {
     await fit();
     assert.equal(await page.locator(".wf-download").count(),2);
     assert.equal(await page.locator(".wf-replace").count(),1);
+    assert.equal(await page.locator("#wf-zip:visible").count(),1);
+    const partial = await download("#wf-zip");
+    assert.equal(partial.readUInt16LE(partial.length-12),2);
     await page.setInputFiles(".wf-replace",good);
     const completed = writes.length;
     await click("retry");
@@ -105,6 +108,9 @@ async function checkWorkflow() {
     assert.equal(await page.locator(".wf-download").count(),3);
     const names = await page.locator("#wf-results strong").allTextContents();
     assert.equal(new Set(names).size,3);
+    const complete = await download("#wf-zip");
+    assert.equal(complete.readUInt16LE(complete.length-12),3);
+    assert.equal(complete.readUInt32LE(0),0x04034b50);
     if (site) assert.deepEqual(writes,[]);
     else assert.equal(writes.slice(completed).filter(url=>url.endsWith("/jobs")).length,1);
     await click("clear");

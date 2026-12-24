@@ -1,3 +1,4 @@
+import {collectResults} from "./archive.mjs";
 import {maxBytes,openSource,drawPage,abortable} from "./engine.mjs";
 import {runPipeline,validatePipeline,pipelineFields,pipelineTools} from "./pipeline.mjs";
 import {browserCatalogue,runBrowserPipeline} from "./browser-pipeline.mjs";
@@ -280,6 +281,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     if (current) showResult(current,"studio-result.pdf");
     const done = batch.filter(entry=>entry.output).length;
     get("count").textContent = batch.length ? ui("Ready ","已完成 ")+done+" / "+batch.length : ui("12 files · 60 MiB","12 份 · 60 MiB");
+    get("zip").hidden = !done;
     get("clear").hidden = !current && !batch.length && !batchPlan;
     get("choose").disabled = !!batchPlan;
     get("run").disabled = !batch.length && !canCompose();
@@ -376,6 +378,19 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     finally { running = null; lock(false); refresh(); }
   }
   get("run").onclick = get("retry").onclick = start;
+  get("zip").onclick = async ()=>{
+    if (running) return;
+    running = new AbortController();
+    lock(true);
+    status(ui("Preparing archive…","正在製作壓縮檔…"));
+    try {
+      const files = batch.filter(entry=>entry.output);
+      const zip = await collectResults(files,AbortSignal.any([running.signal,AbortSignal.timeout(120000)]));
+      download(zip,"studio-pdfs.zip");
+      status(ui("PDFs in archive: ","已打包 PDF 份數：")+files.length);
+    } catch(error) { status(explain(error),error.name!=="AbortError"); }
+    finally { running = null; lock(false); refresh(); }
+  };
   get("cancel").onclick = ()=>running?.abort();
   dialog.oncancel = event=>{ if (running) { event.preventDefault(); running.abort(); } };
   get("close").onclick = ()=>dialog.close();
