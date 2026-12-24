@@ -78,7 +78,7 @@
 
   async function load() {
     try {
-      const res = await fetch(`${API}/catalogue`);
+      const res = await fetch(`${API}/catalogue`, { signal: AbortSignal.timeout(12000) });
       if (!res.ok) throw new Error(res.statusText);
       catalogue = await res.json();
     } catch {
