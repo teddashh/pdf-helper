@@ -148,9 +148,15 @@ async function mount() {
     layouts.append(group);
   }
 
+  // Sides reference positions, not source pages. Inspect resolves the current plan.
+  let spreadKey;
   function spreads() {
-    const layout = get("layout").value;
-    const indices = get("scope").value === "selection" ? plan.selection : plan.pages.map((_,i)=>i);
+    const layout = layouts.value;
+    const selected = get("scope").value === "selection" ? plan.selection : null;
+    const key = [locale,layout,selected ? "s"+selected.join(",") : plan.pages.length].join("/");
+    if (key === spreadKey) return;
+    spreadKey = key;
+    const indices = selected ?? plan.pages.map((_,i)=>i);
     get("spreads").hidden = layout === "pages" || !indices.length;
     if (get("spreads").hidden) return;
     const spec = sheetPlan(indices.length,layout);
@@ -173,6 +179,14 @@ async function mount() {
       }
       return side;
     }));
+  }
+
+  let highlighted = new Set();
+  function highlight(i, chosen) {
+    const tile = grid.children[i];
+    tile.classList.toggle("chosen",chosen);
+    tile.querySelector("input").checked = chosen;
+    tile.querySelector("button").setAttribute("aria-pressed",String(chosen));
   }
 
   function controls() {
@@ -219,11 +233,9 @@ async function mount() {
     get("cancel").hidden = !reading;
     grid.inert = busy;
     const selected = new Set(s);
-    [...grid.children].forEach((el, i) => {
-      el.classList.toggle("chosen", selected.has(i));
-      el.querySelector("input").checked = selected.has(i);
-      el.querySelector("button").setAttribute("aria-pressed",String(selected.has(i)));
-    });
+    for (const i of highlighted) if (!selected.has(i)) highlight(i,false);
+    for (const i of selected) if (!highlighted.has(i)) highlight(i,true);
+    highlighted = selected;
     if (!busy) notice(n ? ui(`${count} of ${n} selected`,`已選 ${count} / ${n} 頁`) : "");
   }
 
@@ -263,7 +275,7 @@ async function mount() {
       tile.className = "sheet";
       tile.dataset.index = String(i);
       tile.draggable = true;
-      tile.innerHTML = `<button class="ps-thumb"><canvas></canvas></button><input type="checkbox" id="mark-${i}"><label for="mark-${i}"></label>`;
+      tile.innerHTML = `<button class="ps-thumb" aria-pressed="false"><canvas></canvas></button><input type="checkbox" id="mark-${i}"><label for="mark-${i}"></label>`;
       const saved = previous.get(page);
       if (saved?.dataset.painted) tile.querySelector("canvas").replaceWith(saved);
       canvases.set(page,tile.querySelector("canvas"));
@@ -286,8 +298,13 @@ async function mount() {
         choose(next,false,event.shiftKey);
         grid.children[next].querySelector("button").focus();
       };
-      tile.querySelector("input").setAttribute("aria-label",ui("Toggle ","勾選 ")+text+" · "+origin);
-      tile.querySelector("input").onclick = e => choose(i,true,e.shiftKey);
+      const checkbox = tile.querySelector("input");
+      checkbox.setAttribute("aria-label",ui("Toggle ","勾選 ")+text+" · "+origin);
+      checkbox.onclick = e => {
+        choose(i,true,e.shiftKey);
+        // Shift-click can keep the native checkbox in the same selection.
+        if (e.shiftKey) checkbox.checked = plan.selection.includes(i);
+      };
       tiles.watch(tile);
       return tile;
     });
@@ -309,6 +326,7 @@ async function mount() {
     get("marks").textContent = String(chapters.length);
     get("index").replaceChildren(...chapters);
     grid.replaceChildren(...items);
+    highlighted.clear();
     controls();
   }
 
@@ -478,6 +496,7 @@ async function mount() {
     get("pick").onclick = null;
     get("order").textContent = "";
     get("pairs").replaceChildren();
+    spreadKey = undefined;
     plan = new PagePlan();
     sample = dirty = false;
     savedProject = undefined;
