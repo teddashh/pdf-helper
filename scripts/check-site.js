@@ -50,6 +50,13 @@ async function checkSite() {
         if (process.env.SCREENSHOTS) {
           await page.screenshot({ path: `${process.env.SCREENSHOTS}/site-${width}-${locale}.png` });
         }
+        await page.click("#wf-open");
+        await page.selectOption("#wf-preset","fold");
+        for (let i=0;i<2;i++) await page.click("#wf-add");
+        const flow = page.locator("#wf-dialog");
+        assert.equal(await flow.locator("li").count(),4);
+        assert(await flow.evaluate(el=>el.scrollWidth<=el.clientWidth),"workflow exceeds viewport");
+        await page.click("#wf-close");
         await page.fill("#search", "pdf-merge");
         assert.equal(await page.locator("article").count(), 1);
         await page.fill("#search", "不存在-0");

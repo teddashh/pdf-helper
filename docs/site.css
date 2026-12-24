@@ -19,9 +19,9 @@ a { color:var(--tm-purple-deep); text-underline-offset:3px }
 .pair b.blank { color:var(--tm-muted); font-size:13px; background:white }
 .demo output { font-weight:600; display:block }
 .workflow { margin:16px 0 26px }
-ol { padding:0; list-style:none; display:flex; gap:16px; align-items:center; font-size:15px }
-li { display:flex; align-items:center; gap:14px; flex:1 }
-li+li:before { content:"→"; color:var(--tm-purple); font-size:20px }
+.workflow ol { padding:0; list-style:none; display:flex; gap:16px; align-items:center; font-size:15px }
+.workflow li { display:flex; align-items:center; gap:14px; flex:1 }
+.workflow li+li:before { content:"→"; color:var(--tm-purple); font-size:20px }
 .speed { padding:24px; font-size:14px }
 .speed p { margin:8px 0 }
 .bars div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-variant-numeric:tabular-nums }
@@ -34,15 +34,15 @@ li+li:before { content:"→"; color:var(--tm-purple); font-size:20px }
 #results h3 { font-size:16px; margin:4px 0 }
 #results p { font-size:14px; margin:0; color:var(--tm-muted) }
 #results small { color:var(--tm-purple-deep) }
-footer { display:flex; flex-wrap:wrap; gap:12px 20px; margin-top:24px }
+.wrap > footer { display:flex; flex-wrap:wrap; gap:12px 20px; margin-top:24px }
 @media (max-width:780px) {
   .intro,.speed { grid-template-columns:1fr; gap:16px }
   .intro { padding:0 }
   .intro .notice { margin-bottom:2px }
   .demo,.speed { padding:16px }
-  ol { display:grid; gap:3px }
-  li:before,li+li:before { content:"↓"; color:var(--tm-purple); font-size:16px }
-  li:first-child:before { content:"•" }
+  .workflow ol { display:grid; gap:3px }
+  .workflow li:before,.workflow li+li:before { content:"↓"; color:var(--tm-purple); font-size:16px }
+  .workflow li:first-child:before { content:"•" }
   .sheets { gap:12px; font-size:13px }
 }
 @media (max-width:600px) { #results { grid-template-columns:1fr } }
