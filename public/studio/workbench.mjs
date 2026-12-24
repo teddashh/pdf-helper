@@ -1,3 +1,4 @@
+import {mountDrafts} from "./drafts.mjs";
 import {findPages, inspectPage} from "./review.mjs";
 import { sheetPlan, papers, handouts, PagePlan, maxPages, parseRange } from "./plan.mjs";
 import { openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
@@ -112,6 +113,9 @@ async function mount() {
   let plan = new PagePlan();
   let sample = false;
   let busy = false;
+  let drafts;
+  let previous = [];
+  let wasBusy;
   let dirty = false;
   let savedProject;
   // Compare only when leaving. Selection and sheet settings are also saved.
@@ -173,6 +177,15 @@ async function mount() {
     const n = plan.pages.length;
     const s = plan.selection;
     const count = s.length;
+    if (drafts && busy !== wasBusy) {
+      drafts.setBusy(busy);
+      wasBusy = busy;
+    }
+    if (drafts && !busy) {
+      const state = [plan.pages,s,get("scope").value,layouts.value];
+      if (state.some((v,i)=>v!==previous[i])) drafts.changed();
+      previous = state;
+    }
     const ids = plan.sourceIds;
     const name = ids.length === 1 ? sources[ids[0]].file.name : ui(ids.length+" PDFs",ids.length+" 份 PDF");
     get("title").textContent = n ? name : ui("Empty workspace","尚未加入檔案");
@@ -361,6 +374,7 @@ async function mount() {
   function localize() {
     if (locale === document.documentElement.lang) return;
     locale = document.documentElement.lang;
+    drafts?.localize();
     const focus = grid.contains(document.activeElement) ? document.activeElement.closest(".sheet") : null;
     layouts.querySelectorAll("option[data-en]").forEach(el=>el.textContent=el.getAttribute(ui("data-en","data-zh")));
     labels.forEach(el => el.textContent = el.getAttribute(ui("data-en","data-zh")));
@@ -409,7 +423,7 @@ async function mount() {
   };
   range.onkeydown = e => { if (e.key === "Enter") get("select").click(); };
   get("scope").onchange = controls;
-  get("layout").onchange = spreads;
+  get("layout").onchange = controls;
   let dropAt = -1;
   function unmark() {
     grid.querySelectorAll(".before,.after").forEach(el => el.classList.remove("before","after"));
@@ -538,6 +552,7 @@ async function mount() {
       sample = demo;
       dirty = !demo && !project && (current.length > 0 || additions.length > 1);
       render();
+      return true;
     } catch (error) {
       additions.forEach(dispose);
       failure = signal.aborted ? signal.reason : error;
@@ -549,6 +564,18 @@ async function mount() {
       if (failure) explain(failure);
     }
   }
+
+  const installed = root.hasAttribute("data-local");
+  const metadata = installed ? window.pdfCatalogue : Promise.resolve({draftScope:"pages:"+location.pathname.replace(/index[.]html$/, "")});
+  metadata.then(data=>{
+    drafts = mountDrafts(get("drafts"),{
+      scope:data && "draftScope" in data ? data.draftScope : null,
+      save:()=>sample || !plan.pages.length ? null : saveProject(plan,sources,get("scope").value,layouts.value),
+      restore:file=>load([file]), ui, notice
+    });
+    wasBusy = busy;
+    drafts.setBusy(busy);
+  });
 
   const projectFile = /** @type {HTMLInputElement} */ (document.getElementById("ps-project"));
   get("open").onclick = () => projectFile.click();
