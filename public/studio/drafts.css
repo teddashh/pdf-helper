@@ -1,0 +1,8 @@
+#ps-drafts { font-size:13px; margin:12px 0; color:var(--tm-muted); overflow-wrap:anywhere }
+#ps-drafts summary { color:var(--tm-purple-deep); cursor:pointer; padding:6px 0 }
+#ps-draft-status { color:var(--tm-muted); margin-left:6px; font-variant-numeric:tabular-nums }
+#ps-drafts[data-state="available"] summary { font-weight:600 }
+#ps-drafts .ps-tools { padding:8px 0; flex-wrap:wrap }
+#ps-drafts label { margin:0 }
+#studio #ps-draft-clear { color:var(--tm-danger) }
+#ps-drafts small { color:var(--tm-danger); font-size:inherit }

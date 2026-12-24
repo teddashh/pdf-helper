@@ -29,6 +29,8 @@
         <p data-zh="選一頁，在「章節書籤」輸入標題。用方向鍵移動，按住 Shift 連選。試試每張 4 頁的講義，按一下紙張核對版面。">Choose a page and add a chapter bookmark. Move with the arrow keys and hold Shift to extend the selection. Try a four-page handout and click a sheet to check the layout.</p>
         <p data-zh="選「原頁面尺寸」保留指向選入頁面的書籤與跳頁連結。列印可選四種紙張、左右裝訂小冊或每張 2、4、6、9 頁的講義。">Choose Original size for bookmarks and links to retained pages. Print on four paper sizes as a left or right booklet or a 2, 4, 6 or 9-page handout.</p>
         <p data-zh="儲存 .pdfstudio 專案，稍後可繼續編排。專案含完整來源 PDF，包括移除的頁面，請妥善保管。本站只在瀏覽器處理檔案。">Save a .pdfstudio project to pick up later. Keep it private. It includes the full source PDFs, even removed pages. Files stay in your browser on this site.</p>
+        <p data-zh="按「多步流程」選「旋轉後裝訂」，逐步核對前後頁面。將小冊附加至工作台，再按復原。也能選取多份 PDF、單獨重試失敗檔案，並打包成 ZIP。">Open Workflows and choose Rotate &amp; bind. Compare pages at each step, append the booklet to Studio, then undo. For separate PDFs, retry only unfinished files and download a ZIP.</p>
+        <p class="notice" data-zh="下載 JSON 可重用最多八個步驟。本機草稿預設關閉，可選 1 小時、24 小時或 7 天後到期。草稿含完整 PDF，請勿在共用裝置啟用。">Reuse up to eight steps with a JSON settings file. Local recovery is off by default. Keep one draft for 1 hour, 24 hours or 7 days on a personal device. It contains full source PDFs.</p>
         <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="安裝本機版">Install locally</a>
         <a class="btn ghost" href="#catalogue" data-zh="瀏覽工具">Explore tools</a>
         <p class="notice" data-zh="本機版另有 40 個工具。編輯器支援復原與重做。可取消載入，離線後可手動更新作業狀態。">Install locally for 40 tools, editor undo and redo, cancellable loading and manual job refresh after a connection failure.</p>
@@ -57,12 +59,13 @@
     <section class="workflow">
       <h2 data-zh="本機版操作流程">A local workflow</h2>
       <ol>
-        <li data-zh="正反面交錯合併">Interleave fronts and backs</li>
-        <li data-zh="接著處理 → OCR">Continue with OCR</li>
-        <li data-zh="預覽空白與重複頁">Review blank and repeated pages</li>
-        <li data-zh="新增書籤並存專案">Add chapters and save a project</li>
-        <li data-zh="預覽小冊或講義">Preview a booklet or handout</li>
+        <li data-zh="交錯正反面並核對空白頁">Interleave scans and inspect blanks</li>
+        <li data-zh="套用「掃描件辨識與編頁」">Choose Searchable scans</li>
+        <li data-zh="確認 OCR、紙張與頁碼">Review OCR, paper and numbers</li>
+        <li data-zh="加入框線、浮水印或壓縮">Add borders, watermarks or compression</li>
+        <li data-zh="裝訂小冊或製作講義">Print booklets or handouts</li>
       </ol>
+      <p data-zh="安裝版實測兩條流程，涵蓋九項操作。只上傳兩次，主機內交接七次，逐步核准九次。下載的 PDF 與核准的預覽逐位元一致。本站可直接使用旋轉、小冊及多頁合併。">Two installed workflows exercised nine operations with two uploads, seven server-side handoffs and nine approvals. Downloads matched the approved previews byte for byte. Try rotation, booklets and handouts here in your browser.</p>
     </section>
     <section class="card speed">
       <div>
@@ -83,6 +86,7 @@
         <small data-zh="各測試暖機後交錯量測七組，取中位數。實際時間依裝置而異。">Medians of seven alternating pairs after warm-up. Times vary by device.</small>
       </div>
       <div class="timings">
+        <div><span data-zh="500 頁小冊連選 24 次">24 selections in a 500-page booklet</span><b>469.0 → 42.4 ms</b></div>
         <div><span data-zh="重複搜尋">Repeat search</span><b>166.7 → 2.4 ms</b></div>
         <div><span data-zh="作業佇列">Job queue</span><b>176.49 → 76.18 ms</b></div>
         <div><span data-zh="旋轉後更新縮圖">Thumbnail update</span><b>86.1 → 29.1 ms</b></div>
@@ -99,7 +103,7 @@
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.md">English</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.zh-TW.md">繁體中文</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/UPSTREAMS.md" data-zh="上游紀錄">Upstreams</a>
-      <a href="https://github.com/teddashh/pdf-helper/tree/v1.1.0" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
+      <a href="https://github.com/teddashh/pdf-helper/tree/v1.2.0" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
     </footer>
     </div>
   </main>

@@ -104,3 +104,18 @@ test("unexpected store and queue errors never expose the local path or a stack",
     assert.deepEqual(await response.json(), {error:"request failed"});
   }
 });
+
+test("the Studio draft namespace is stable, private and isolated per owner", async t => {
+  const { api } = await fixture(t);
+  async function scope(owner) {
+    const response = await api("/catalogue", "GET", owner);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control") || "", /private, no-store/);
+    const { draftScope } = await response.json();
+    assert.match(draftScope, /^[a-f0-9]{64}$/);
+    return draftScope;
+  }
+  const first = await scope("account-one");
+  assert.equal(await scope("account-one"), first);
+  assert.notEqual(await scope("account-two"), first);
+});

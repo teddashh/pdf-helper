@@ -5,6 +5,7 @@
   <div class="ps-open"><input id="ps-files" type="file" accept="application/pdf,.pdf" multiple hidden>
     <button class="btn" id="ps-add" data-icon="add"><span data-zh="加入 PDF">Add PDFs</span></button>
     <input id="ps-project" type="file" accept=".pdfstudio" hidden>
+    <button id="wf-open" disabled data-zh="多步流程">Workflows</button>
     <button id="ps-open" data-zh="開啟專案">Open project</button>
     <button id="ps-save" data-zh="儲存專案">Save project</button>
     <button id="ps-reset" data-zh="清空">Clear</button>
@@ -85,6 +86,7 @@
     <button class="btn" id="ps-export" data-icon="export"><span data-zh="下載 PDF">Download PDF</span></button>
   </div>
 </div>
+<div id="ps-drafts"></div>
 <div class="ps-help">
   <span data-zh="加入檔案會取代範例。按 Shift 連選，或按縮圖左上角逐頁勾選。">Adding files replaces the sample. Shift-click a range or use the corner checkboxes.</span>
   <details><summary data-zh="鍵盤操作">Keyboard</summary><p data-zh="縮圖上按方向鍵、Home、End 移動，按住 Shift 延伸選取。Delete 移除選頁，Ctrl 或 ⌘ 搭配 Z 復原，加上 Shift 重做。">On a thumbnail, move with the arrows, Home or End. Hold Shift to extend the range. Delete removes selected pages. Ctrl or ⌘ with Z undoes an edit. Add Shift to redo.</p></details>
@@ -100,4 +102,48 @@
     <button id="ps-close" data-icon="close"><span data-zh="關閉">Close</span></button>
   </div>
   <div id="ps-canvas"></div>
+</dialog>
+<dialog id="wf-dialog" aria-labelledby="wf-title">
+  <header>
+    <h2 id="wf-title" data-zh="多步流程">Workflows</h2>
+    <button id="wf-close" data-zh="關閉">Close</button>
+  </header>
+  <section id="wf-source" class="wf-line">
+    <button id="wf-choose" data-zh="選取多份 PDF 分別處理">Choose a batch of separate PDFs</button>
+    <input id="wf-batch" type="file" accept="application/pdf,.pdf" multiple hidden>
+    <b id="wf-count"></b>
+    <button id="wf-zip" class="btn" hidden data-zh="打包完成檔案（ZIP）">Download ready PDFs (ZIP)</button>
+    <button id="wf-clear" hidden data-zh="清除檔案與結果">Clear files and results</button>
+  </section>
+  <section id="wf-config">
+    <p id="wf-mode"></p>
+    <div class="wf-line">
+      <label><span data-zh="套用範本">Start from</span>
+        <select id="wf-preset" class="input"></select>
+      </label>
+      <button id="wf-import" data-zh="匯入設定">Import settings</button>
+      <input id="wf-settings" type="file" hidden accept=".json">
+      <button id="wf-save" data-zh="下載設定">Save settings</button>
+    </div>
+    <ol id="wf-steps"></ol>
+    <div class="wf-line">
+      <button id="wf-add" data-zh="＋ 加入步驟">+ Add step</button>
+      <label><input id="wf-review" type="checkbox" checked> <span data-zh="逐步比對並確認">Compare and approve each step</span></label>
+    </div>
+  </section>
+  <section id="wf-reviewer" hidden>
+    <div id="wf-proof"></div>
+    <div class="wf-line">
+      <button id="wf-prev" data-zh="上一頁">Previous</button><b id="wf-page"></b>
+      <button id="wf-next" data-zh="下一頁">Next</button>
+    </div>
+  </section>
+  <section id="wf-results"></section>
+  <footer>
+    <p id="wf-status" role="status"></p>
+    <button id="wf-cancel" hidden data-zh="取消">Cancel</button>
+    <button class="btn" id="wf-approve" hidden data-zh="確認結果">Approve</button>
+    <button class="btn" id="wf-retry" hidden data-zh="只重跑未完成的檔案">Retry unfinished</button>
+    <button class="btn" id="wf-run" data-zh="執行流程">Run workflow</button>
+  </footer>
 </dialog>

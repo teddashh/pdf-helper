@@ -1,6 +1,8 @@
+import {mountWorkflow} from "./workflow.mjs";
+import {mountDrafts} from "./drafts.mjs";
 import {findPages, inspectPage} from "./review.mjs";
 import { sheetPlan, papers, handouts, PagePlan, maxPages, parseRange } from "./plan.mjs";
-import { openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
+import { composePdf, openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
 
 import {saveProject, readProject} from "./project.mjs";
 
@@ -112,6 +114,11 @@ async function mount() {
   let plan = new PagePlan();
   let sample = false;
   let busy = false;
+  let workflow;
+  const openFlow = /** @type {HTMLButtonElement} */(document.getElementById("wf-open"));
+  let drafts;
+  let previous = [];
+  let wasBusy;
   let dirty = false;
   let savedProject;
   // Compare only when leaving. Selection and sheet settings are also saved.
@@ -141,9 +148,15 @@ async function mount() {
     layouts.append(group);
   }
 
+  // Sides reference positions, not source pages. Inspect resolves the current plan.
+  let spreadKey;
   function spreads() {
-    const layout = get("layout").value;
-    const indices = get("scope").value === "selection" ? plan.selection : plan.pages.map((_,i)=>i);
+    const layout = layouts.value;
+    const selected = get("scope").value === "selection" ? plan.selection : null;
+    const key = [locale,layout,selected ? "s"+selected.join(",") : plan.pages.length].join("/");
+    if (key === spreadKey) return;
+    spreadKey = key;
+    const indices = selected ?? plan.pages.map((_,i)=>i);
     get("spreads").hidden = layout === "pages" || !indices.length;
     if (get("spreads").hidden) return;
     const spec = sheetPlan(indices.length,layout);
@@ -168,11 +181,31 @@ async function mount() {
     }));
   }
 
+  let highlighted = new Set();
+  function highlight(i, chosen) {
+    const tile = grid.children[i];
+    tile.classList.toggle("chosen",chosen);
+    tile.querySelector("input").checked = chosen;
+    tile.querySelector("button").setAttribute("aria-pressed",String(chosen));
+  }
+
   function controls() {
     spreads();
     const n = plan.pages.length;
     const s = plan.selection;
     const count = s.length;
+    if (drafts && busy !== wasBusy) {
+      drafts.setBusy(busy);
+      wasBusy = busy;
+    }
+    if (drafts && !busy) {
+      const state = [plan.pages,s,get("scope").value,layouts.value];
+      if (state.some((v,i)=>v!==previous[i])) {
+        workflow?.invalidate();
+        drafts.changed();
+      }
+      previous = state;
+    }
     const ids = plan.sourceIds;
     const name = ids.length === 1 ? sources[ids[0]].file.name : ui(ids.length+" PDFs",ids.length+" 份 PDF");
     get("title").textContent = n ? name : ui("Empty workspace","尚未加入檔案");
@@ -195,6 +228,7 @@ async function mount() {
     chapter.value = title;
     get("weave").disabled = busy;
     get("backs").disabled = busy;
+    openFlow.disabled = busy || !workflow;
     get("send").disabled = get("export").disabled;
     get("add").disabled = get("open").disabled = busy;
     get("save").disabled = busy || !n;
@@ -202,11 +236,9 @@ async function mount() {
     get("cancel").hidden = !reading;
     grid.inert = busy;
     const selected = new Set(s);
-    [...grid.children].forEach((el, i) => {
-      el.classList.toggle("chosen", selected.has(i));
-      el.querySelector("input").checked = selected.has(i);
-      el.querySelector("button").setAttribute("aria-pressed",String(selected.has(i)));
-    });
+    for (const i of highlighted) if (!selected.has(i)) highlight(i,false);
+    for (const i of selected) if (!highlighted.has(i)) highlight(i,true);
+    highlighted = selected;
     if (!busy) notice(n ? ui(`${count} of ${n} selected`,`已選 ${count} / ${n} 頁`) : "");
   }
 
@@ -246,7 +278,7 @@ async function mount() {
       tile.className = "sheet";
       tile.dataset.index = String(i);
       tile.draggable = true;
-      tile.innerHTML = `<button class="ps-thumb"><canvas></canvas></button><input type="checkbox" id="mark-${i}"><label for="mark-${i}"></label>`;
+      tile.innerHTML = `<button class="ps-thumb" aria-pressed="false"><canvas></canvas></button><input type="checkbox" id="mark-${i}"><label for="mark-${i}"></label>`;
       const saved = previous.get(page);
       if (saved?.dataset.painted) tile.querySelector("canvas").replaceWith(saved);
       canvases.set(page,tile.querySelector("canvas"));
@@ -269,8 +301,13 @@ async function mount() {
         choose(next,false,event.shiftKey);
         grid.children[next].querySelector("button").focus();
       };
-      tile.querySelector("input").setAttribute("aria-label",ui("Toggle ","勾選 ")+text+" · "+origin);
-      tile.querySelector("input").onclick = e => choose(i,true,e.shiftKey);
+      const checkbox = tile.querySelector("input");
+      checkbox.setAttribute("aria-label",ui("Toggle ","勾選 ")+text+" · "+origin);
+      checkbox.onclick = e => {
+        choose(i,true,e.shiftKey);
+        // Shift-click can keep the native checkbox in the same selection.
+        if (e.shiftKey) checkbox.checked = plan.selection.includes(i);
+      };
       tiles.watch(tile);
       return tile;
     });
@@ -292,6 +329,7 @@ async function mount() {
     get("marks").textContent = String(chapters.length);
     get("index").replaceChildren(...chapters);
     grid.replaceChildren(...items);
+    highlighted.clear();
     controls();
   }
 
@@ -361,6 +399,7 @@ async function mount() {
   function localize() {
     if (locale === document.documentElement.lang) return;
     locale = document.documentElement.lang;
+    drafts?.localize();
     const focus = grid.contains(document.activeElement) ? document.activeElement.closest(".sheet") : null;
     layouts.querySelectorAll("option[data-en]").forEach(el=>el.textContent=el.getAttribute(ui("data-en","data-zh")));
     labels.forEach(el => el.textContent = el.getAttribute(ui("data-en","data-zh")));
@@ -409,7 +448,7 @@ async function mount() {
   };
   range.onkeydown = e => { if (e.key === "Enter") get("select").click(); };
   get("scope").onchange = controls;
-  get("layout").onchange = spreads;
+  get("layout").onchange = controls;
   let dropAt = -1;
   function unmark() {
     grid.querySelectorAll(".before,.after").forEach(el => el.classList.remove("before","after"));
@@ -441,6 +480,7 @@ async function mount() {
   root.ondragleave = e => { if (!root.contains(/** @type {Node} */ (e.relatedTarget))) unmark(); };
   root.ondrop = e => {
     e.preventDefault();
+    if (workflow?.dialog.open) return;
     unmark();
     if (e.dataTransfer.files.length) void load([...e.dataTransfer.files]);
     else if (dropAt >= 0 && e.dataTransfer.types.includes("application/x-page-move")) edit(dropAt);
@@ -459,6 +499,7 @@ async function mount() {
     get("pick").onclick = null;
     get("order").textContent = "";
     get("pairs").replaceChildren();
+    spreadKey = undefined;
     plan = new PagePlan();
     sample = dirty = false;
     savedProject = undefined;
@@ -468,7 +509,7 @@ async function mount() {
     get("layout").value = "pages";
   }
 
-  async function load(incoming, url = null, filename = "", demo = false) {
+  async function load(incoming, url = null, filename = "", demo = false, append = false, authorize = null) {
     if (busy) return notice(ui("Finish the current operation before adding files.","請等目前操作完成再加入檔案。"),true);
     const project = incoming.length === 1 && /\.pdfstudio$/i.test(incoming[0].name);
     if (project && changed() && !confirm(ui("Replace the current layout and its history?","取代目前的排版與復原紀錄？"))) return;
@@ -514,7 +555,7 @@ async function mount() {
         if (![...root.querySelectorAll("#ps-layout option")].some(o=>o.getAttribute("value") === manifest.layout)) throw new Error("project");
         incoming = saved.files;
       }
-      const current = sample || project ? [] : [...plan.retainedSources(false)].map(id => sources[id]);
+      const current = (sample && !append) || project ? [] : [...plan.retainedSources(false)].map(id => sources[id]);
       const total = [...current.map(item => item.file), ...incoming];
       if (total.length > 12 || total.reduce((n, f) => n + f.size, 0) > maxBytes) throw new Error("limit");
       let count = current.reduce((n,s) => n + s.pdf.numPages,0);
@@ -527,7 +568,11 @@ async function mount() {
       signal.throwIfAborted();
       const counts = additions.map(s => s.pdf.numPages);
       const restored = project ? PagePlan.restore(manifest,counts) : null;
-      if (sample || project) discard();
+      if (authorize) {
+        await abortable(authorize(),signal);
+        signal.throwIfAborted();
+      }
+      if ((sample && !append) || project) discard();
       if (restored) {
         plan = restored;
         get("scope").value = manifest.scope;
@@ -538,6 +583,7 @@ async function mount() {
       sample = demo;
       dirty = !demo && !project && (current.length > 0 || additions.length > 1);
       render();
+      return true;
     } catch (error) {
       additions.forEach(dispose);
       failure = signal.aborted ? signal.reason : error;
@@ -549,6 +595,35 @@ async function mount() {
       if (failure) explain(failure);
     }
   }
+
+  const installed = root.hasAttribute("data-local");
+  const metadata = installed ? window.pdfCatalogue : Promise.resolve({draftScope:"pages:"+location.pathname.replace(/index[.]html$/, "")});
+  metadata.then(data=>{
+    const scope = data && "draftScope" in data ? data.draftScope : null;
+    const authorize = installed ? async ()=>{
+      if (typeof scope !== "string") throw new Error("scope");
+      const response = await fetch(api+"/studio-scope",{
+        headers:{"X-Studio-Scope":scope},cache:"no-store",mode:"same-origin",
+        redirect:"error",signal:AbortSignal.timeout(5000)
+      });
+      if (response.status!==204) throw new Error("scope");
+    } : null;
+    drafts = mountDrafts(get("drafts"),{
+      scope,authorize,
+      save:()=>sample || !plan.pages.length ? null : saveProject(plan,sources,get("scope").value,layouts.value),
+      restore:(file,check)=>load([file],null,"",false,false,check), ui, notice
+    });
+    wasBusy = busy;
+    drafts.setBusy(busy);
+    workflow = mountWorkflow({
+      ui,server:installed && data,compose,download,
+      canCompose:()=>!get("export").disabled,
+      description:()=>[get("title").textContent,get("scope"),layouts].map(value=>
+        typeof value==="string" ? value : value.querySelector("option:checked").textContent).join(" · "),
+      append:file=>load([file],null,"",false,true)
+    });
+    openFlow.disabled = busy;
+  });
 
   const projectFile = /** @type {HTMLInputElement} */ (document.getElementById("ps-project"));
   get("open").onclick = () => projectFile.click();
@@ -654,7 +729,7 @@ async function mount() {
     if (e.key === "ArrowRight") get("forward").click();
   };
   root.onkeydown = e => {
-    if (view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
+    if (workflow?.dialog.open || view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === "z") {
       e.preventDefault();
@@ -668,21 +743,7 @@ async function mount() {
 
   async function compose(signal) {
     const pages = get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
-    signal.throwIfAborted();
-    const worker = new Worker(new URL("export-worker.mjs",import.meta.url),{type:"module"});
-    try {
-      const bytes = await abortable(new Promise((resolve,reject) => {
-        worker.onmessage = event => resolve(event.data);
-        worker.onerror = worker.onmessageerror = () => reject(new Error("export"));
-        const inputs = {};
-        for (const {source} of pages) inputs[source] = {file:sources[source].file};
-        worker.postMessage({sources:inputs,pages,layout:get("layout").value});
-      }),signal);
-      if (!(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer) || !bytes.length) throw new Error("export");
-      return new Blob([bytes.buffer]).slice(bytes.byteOffset,bytes.byteOffset+bytes.length,"application/pdf");
-    } finally {
-      worker.terminate();
-    }
+    return composePdf(sources,pages,layouts.value,signal);
   }
   if (root.hasAttribute("data-local")) {
     const catalogue = window.pdfCatalogue;
@@ -715,7 +776,7 @@ async function mount() {
     }
   };
   window.addEventListener("beforeunload", e => {
-    if (!sample && changed()) { e.preventDefault(); e.returnValue = true; }
+    if (workflow?.running || (!sample && changed())) { e.preventDefault(); e.returnValue = true; }
   });
 }
 mount().catch(() => {

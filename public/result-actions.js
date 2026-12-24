@@ -89,7 +89,8 @@
       try {
         const body = studio ? await studio.compose(signal).catch(() => { throw new Error(t("dt.nextFailed")); }) : undefined;
         signal.throwIfAborted();
-        const res = await fetch(studio ? base + "/uploads?name=studio.pdf" : endpoint, {method:"POST", body, signal});
+        const headers = catalogue.draftScope ? {"X-Studio-Scope":catalogue.draftScope} : undefined;
+        const res = await fetch(studio ? base + "/uploads?name=studio.pdf" : endpoint, {method:"POST", body, headers, signal});
         if (res.status === 413) throw new Error(t("dt.nextLarge"));
         if (res.status === 410 || res.status === 404) throw new Error(t("dt.nextMissing"));
         if (!res.ok) throw new Error(t("dt.nextFailed"));
