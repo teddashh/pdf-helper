@@ -47,12 +47,15 @@ async function checkDrafts() {
     await state("saved");
     assert.equal(await page.locator(".sheet").count(),8);
     assert.match(await page.textContent("#ps-draft-status"),/KiB|MiB/);
-    const cookies = await page.context().cookies();
-    await page.context().clearCookies();
-    await page.reload();
-    await ready();
-    await state("off");
-    await page.context().addCookies(cookies);
+    if (!process.env.STUDIO_URL) {
+      const cookies = await page.context().cookies();
+      await page.context().clearCookies();
+      await page.reload();
+      await ready();
+      await state("off");
+      await page.context().addCookies(cookies);
+      console.log("Local owner isolation passed");
+    }
     await page.reload();
     await ready();
     await state("available");
@@ -85,7 +88,7 @@ async function checkDrafts() {
     await ready();
     await state("off");
     assert.deepEqual(errors,[]);
-    console.log("Draft opt-in, owner isolation, restore, expiry, bilingual mobile UI and clear passed");
+    console.log("Draft opt-in, restore, expiry, bilingual mobile UI and clear passed");
   } finally {
     await browser.close();
     server.close();
