@@ -47,6 +47,13 @@ async function checkRecovery() {
     await page.waitForSelector("#wf-status.error");
     assert.match(await page.textContent("#wf-status"),/Sign in/);
     assert.equal(posts.length,1);
+    await page.click("#wf-close");
+    await page.click("#ps-send");
+    const stale = page.waitForResponse(r=>r.url().includes("/uploads?"));
+    await page.click("#next-run");
+    assert.equal((await stale).status(),403);
+    await page.waitForSelector("dialog.dt-next [role=status]:not(:empty)");
+    assert.equal(posts.length,2);
     console.log("Stalled catalogue fell back to local print without uploads. Changed owner rejected before admission.");
   } finally {
     await browser.close();

@@ -64,7 +64,7 @@ function size(bytes) {
   return bytes < 1048576 ? Math.ceil(bytes/1024)+" KiB" : (bytes/1048576).toFixed(1)+" MiB";
 }
 
-export function mountDrafts(root,{scope,save,restore,ui,notice}) {
+export function mountDrafts(root,{scope,authorize,save,restore,ui,notice}) {
   root.innerHTML = `<details><summary><b></b> <span id="ps-draft-status" role="status"></span></summary>
     <p></p>
     <div class="ps-tools">
@@ -88,6 +88,27 @@ export function mountDrafts(root,{scope,save,restore,ui,notice}) {
   let db, row, timer, expiry, available;
   let busy = false;
   let active = false;
+  let revoked = false;
+
+  async function check() {
+    if (!authorize) return;
+    if (!revoked) {
+      try {
+        await authorize();
+        if (!revoked) return;
+      } catch {
+        revoked = true;
+      }
+    }
+    pause();
+    adopt(null);
+    db?.close();
+    db = null;
+    problem = ui("Session unavailable. Reload and sign in before accessing drafts.",
+      "無法確認登入狀態。請重新載入並登入後再使用草稿。");
+    render();
+    throw new Error("scope");
+  }
   let working = false;
   let pending = false;
   let problem = "";
@@ -158,6 +179,7 @@ export function mountDrafts(root,{scope,save,restore,ui,notice}) {
   async function failed(error) {
     pause();
     details.open = true;
+    if (revoked) return;
     if (error.message === "conflict") await refresh();
     problem = error.message === "conflict" ?
       ui("Draft changed in another tab or expired. Autosave paused.","草稿已到期或在其他分頁變更，已暫停自動儲存。") :
@@ -167,13 +189,17 @@ export function mountDrafts(root,{scope,save,restore,ui,notice}) {
 
   async function refresh() {
     try {
+      await check();
       if (!scope || typeof scope !== "string") throw new Error("scope");
       db ??= await openDatabase();
+      if (revoked) return;
       const current = await transact(db,scope);
+      if (revoked) return;
       if (row?.revision !== current?.revision) pause();
       adopt(current);
       if (row && !active) details.open = true;
     } catch {
+      if (revoked) return;
       db?.close();
       db = null;
       pause();
@@ -188,6 +214,8 @@ export function mountDrafts(root,{scope,save,restore,ui,notice}) {
     pending = false;
     working = true;
     try {
+      await check();
+      if (!active || busy) { pending = active; return; }
       const blob = save();
       if (!blob) {
         pause();
@@ -231,6 +259,7 @@ export function mountDrafts(root,{scope,save,restore,ui,notice}) {
     working = true;
     render();
     try {
+      await check();
       await transact(db,scope,{revision:row.revision,blob:null});
       adopt(null);
       problem = "";
@@ -241,9 +270,10 @@ export function mountDrafts(root,{scope,save,restore,ui,notice}) {
     working = true;
     render();
     try {
+      await check();
       const current = await transact(db,scope);
       if (!current || current.revision !== row.revision) throw new Error("conflict");
-      if (await restore(new File([current.blob],"recovery.pdfstudio"))) {
+      if (await restore(new File([current.blob],"recovery.pdfstudio"),check)) {
         active = row?.revision === current.revision && row.expires > Date.now();
         problem = "";
       }
@@ -252,6 +282,7 @@ export function mountDrafts(root,{scope,save,restore,ui,notice}) {
   };
   localize();
   void refresh();
+  window.addEventListener("pageshow",event=>{ if (event.persisted) void refresh(); });
   document.addEventListener("visibilitychange",()=>{
     if (document.hidden) void flush();
     else if (db && !working && !pending) void refresh();

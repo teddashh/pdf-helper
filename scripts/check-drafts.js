@@ -60,6 +60,19 @@ async function checkDrafts() {
     await ready();
     await state("available");
     assert.equal(await page.locator(".sheet").count(),6);
+    if (!process.env.STUDIO_URL) {
+      const cookies = await page.context().cookies();
+      await page.context().clearCookies();
+      await click("draft-restore");
+      await page.waitForFunction(()=>["unavailable","saved"].includes(globalThis.document.getElementById("ps-drafts").dataset.state));
+      assert.equal(await page.locator(".sheet").count(),6,"stale tab must not restore another owner's source PDFs");
+      await state("unavailable");
+      assert.equal(await page.isVisible("#ps-draft-restore"),false);
+      await page.context().addCookies(cookies);
+      await page.reload();
+      await ready();
+      await state("available");
+    }
     await click("draft-restore");
     await page.waitForSelector(".sheet:nth-child(8)");
     await state("saved");

@@ -506,7 +506,7 @@ async function mount() {
     get("layout").value = "pages";
   }
 
-  async function load(incoming, url = null, filename = "", demo = false, append = false) {
+  async function load(incoming, url = null, filename = "", demo = false, append = false, authorize = null) {
     if (busy) return notice(ui("Finish the current operation before adding files.","請等目前操作完成再加入檔案。"),true);
     const project = incoming.length === 1 && /\.pdfstudio$/i.test(incoming[0].name);
     if (project && changed() && !confirm(ui("Replace the current layout and its history?","取代目前的排版與復原紀錄？"))) return;
@@ -565,6 +565,10 @@ async function mount() {
       signal.throwIfAborted();
       const counts = additions.map(s => s.pdf.numPages);
       const restored = project ? PagePlan.restore(manifest,counts) : null;
+      if (authorize) {
+        await abortable(authorize(),signal);
+        signal.throwIfAborted();
+      }
       if ((sample && !append) || project) discard();
       if (restored) {
         plan = restored;
@@ -592,10 +596,19 @@ async function mount() {
   const installed = root.hasAttribute("data-local");
   const metadata = installed ? window.pdfCatalogue : Promise.resolve({draftScope:"pages:"+location.pathname.replace(/index[.]html$/, "")});
   metadata.then(data=>{
+    const scope = data && "draftScope" in data ? data.draftScope : null;
+    const authorize = installed ? async ()=>{
+      if (typeof scope !== "string") throw new Error("scope");
+      const response = await fetch(api+"/studio-scope",{
+        headers:{"X-Studio-Scope":scope},cache:"no-store",mode:"same-origin",
+        redirect:"error",signal:AbortSignal.timeout(5000)
+      });
+      if (response.status!==204) throw new Error("scope");
+    } : null;
     drafts = mountDrafts(get("drafts"),{
-      scope:data && "draftScope" in data ? data.draftScope : null,
+      scope,authorize,
       save:()=>sample || !plan.pages.length ? null : saveProject(plan,sources,get("scope").value,layouts.value),
-      restore:file=>load([file]), ui, notice
+      restore:(file,check)=>load([file],null,"",false,false,check), ui, notice
     });
     wasBusy = busy;
     drafts.setBusy(busy);
