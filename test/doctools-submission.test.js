@@ -353,3 +353,12 @@ test("a clear report describes coverage without authorising release", async () =
   assert.doesNotMatch(cell(note.text),/ready to send/);
   assert.match(zh(note.text),/人工/);
 });
+
+test("preflight counts external links and nested launch actions without retaining destinations", async () => {
+  const spec = named("pdf");
+  await probe({ op: "make_action_edges", path: spec.path });
+  const checked = await check([spec]);
+  assert.match(about(checked, spec.name), /4 launch action/);
+  assert.match(about(checked, spec.name), /external link/);
+  assert.doesNotMatch(JSON.stringify(checked.report), /example\.com|\.exe|manual\.pdf/);
+});

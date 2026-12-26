@@ -21,6 +21,7 @@ from _office import convert, installed
 from _pdfutil import hidden_text_spans, open_pdf
 from _worker import WorkerError, progress, run
 from deident import RULES, _chosen, _scan
+from pdf_security import _launch_actions
 
 # Paper, as a PDF measures it, with the two sides sorted so a landscape page
 # counts as the same paper as a portrait one -- turning a page sideways is a
@@ -235,7 +236,17 @@ def _pdf_leftovers(sheet, doc, rules):
     # A text check cannot clear image-only pages, even when other pages are searchable.
     empty = []
     flagged = {}
+    annots = hidden = links = launches = 0
     for page in doc:
+        annots += sum(1 for _ in page.annots())
+        hidden += len(hidden_text_spans(page))
+        # A Launch action can also be nested behind a URI or a remote document link.
+        # Retain counts only. A target may contain a local path or a signed URL.
+        for link in page.get_links():
+            xref = link.get("xref")
+            actions = _launch_actions(doc, xref) if xref else []
+            launches += len(actions) or int(link.get("kind") == fitz.LINK_LAUNCH)
+            links += link.get("kind") in (fitz.LINK_URI, fitz.LINK_GOTOR)
         text = page.get_text()
         if not text.strip():
             empty.append(page.number + 1)
@@ -256,7 +267,6 @@ def _pdf_leftovers(sheet, doc, rules):
         pages = _runs(empty)
         found.append(_t(f"No text layer. Review or OCR pages {pages}", f"第 {pages} 頁沒有文字層，請人工確認或執行文字辨識。"))
 
-    annots = sum(1 for page in doc for _ in page.annots())
     if annots:
         found.append(_t(f"{annots} annotation(s) or comment(s)", f"{annots} 個註解或標註"))
 
@@ -265,11 +275,19 @@ def _pdf_leftovers(sheet, doc, rules):
         names = ", ".join(_detail(doc.embfile_info(i).get("filename") or "?") for i in range(embedded))
         found.append(_t(f"{embedded} embedded file(s): {names}", f"{embedded} 個內嵌檔案：{names}"))
 
-    hidden = sum(len(hidden_text_spans(page)) for page in doc)
     if hidden:
         found.append(_t(f"{hidden} run(s) of invisible text", f"{hidden} 段看不見的文字"))
 
-    if doc.xref_get_key(doc.pdf_catalog(), "OpenAction")[0] != "null":
+    if launches:
+        found.append(_t(f"{launches} launch action(s)", f"{launches} 個啟動動作"))
+    if links:
+        found.append(_t(f"{links} external link(s)", f"{links} 個外部連結"))
+    catalog = doc.pdf_catalog()
+    if doc.xref_get_key(catalog, "Metadata")[0] != "null":
+        found.append(_t("check embedded XMP metadata", "請檢查內嵌的 XMP 中繼資料"))
+    if any(doc.xref_get_key(catalog, key)[0] != "null" for key in ("AA", "Names/JavaScript")):
+        found.append(_t("document actions or scripts", "文件動作或腳本"))
+    if doc.xref_get_key(catalog, "OpenAction")[0] != "null":
         found.append(_t("an action that runs when the file opens", "開啟檔案時會執行的動作"))
 
     _record(sheet, found)
