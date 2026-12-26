@@ -65,3 +65,23 @@ test("visual diff marks changed pixels, extra sheets and size changes", async ()
   await assert.rejects(review("pdf-visual-diff", [a]), { code: "bad_inputs" });
   await assert.rejects(review("pdf-visual-diff", [b, a], { threshold: 500 }), { code: "bad_options" });
 });
+
+test("revision matching separates inserted covers from changed amounts and supports fixed pairs",async()=>{
+  const parts=[];
+  for(const label of ["Start","USD 1980","End","Cover","USD 1981"]) parts.push(await source(label+".pdf",{label}));
+  const join=async indices=>(await runWorker("pdf_pages.py",{
+    op:"merge",inputs:indices.map(i=>parts[i]),outDir:work,options:{}
+  })).files[0];
+  const a=await join([0,1,2]),b=await join([3,0,4,2]);
+  const diff=options=>review("pdf-visual-diff",[a,b],options);
+  const change=await diff({changedOnly:true});
+  const rows=change.report.sections[0].rows;
+  assert.deepEqual(rows.map(r=>r[1].en),["Added","Unchanged","Changed","Unchanged"]);
+  assert.deepEqual(rows.map(r=>r[0]),["– → 1","1 → 2","2 → 3","3 → 4"]);
+  assert.match(JSON.stringify(change.report),/1980/);
+  assert.equal((await probe({op:"dump",path:change.files[0].path})).pages.length,2);
+  assert.equal((await diff({align:false})).report.sections[0].rows[0][1].en,"Changed");
+  assert.equal((await diff({anchors:"1=1, 3=4"})).report.sections[0].rows[0][0],"1 → 1");
+  await assert.rejects(diff({anchors:"1=2, 3=1"}),{code:"bad_options"});
+  await assert.rejects(diff({anchors:"5=1"}),{code:"bad_options"});
+});
