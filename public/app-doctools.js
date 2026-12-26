@@ -446,9 +446,11 @@
       ? count === group.count
       : count >= (group.min == null ? 0 : group.min) && count <= (group.max == null ? 60 : group.max);
     if (rule.groups) {
-      return rule.groups.every((group) => okay(
+      const values = currentValues(current.options || []);
+      const groups = rule.groups.filter((group) => visible(group, values));
+      return groups.every((group) => okay(
         group, staged.filter((f) => group.kinds.includes(f.kind)).length
-      )) && staged.every((file) => rule.groups.some((group) => group.kinds.includes(file.kind)));
+      )) && staged.every((file) => groups.some((group) => group.kinds.includes(file.kind)));
     }
     if (rule.alternatives) {
       return rule.alternatives.some((choice) =>
