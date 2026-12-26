@@ -9,9 +9,11 @@
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pymupdf as fitz
+from _worker import WorkerError
 
 DEFAULT_DPI = 200
 MIN_DPI, MAX_DPI = 100, 300
@@ -28,17 +30,28 @@ def clamp_dpi(v) -> int:
     return max(MIN_DPI, min(MAX_DPI, n))
 
 
-def flatten(src: Path, dst: Path, dpi: int = DEFAULT_DPI) -> int:
-    """`src` 每一頁壓成一張圖存到 `dst`（可以是同一個檔）；回頁數。頁面大小與方向跟畫面看到的一樣。"""
+def flatten(src: Path, dst: Path, dpi: int = DEFAULT_DPI, budget=100 * 1024 * 1024) -> int:
+    """`src` 每一頁壓成一張圖存到 `dst`（可以是同一個檔）；回剩餘位元組預算。頁面大小與方向跟畫面看到的一樣。"""
     zoom = clamp_dpi(dpi) / 72.0
     with fitz.open(str(src)) as doc, fitz.open() as out:
         for page in doc:
             w, h = page.rect.width, page.rect.height
+            if not 0 < min(w, h) or not max(w, h) <= 1_000_000:
+                raise WorkerError("invalid page dimensions", "render_limit")
             z = min(zoom, (MAX_PIXELS / max(1.0, w * h)) ** 0.5)
+            if max(w, h) * z > 32768:
+                raise WorkerError("page too wide or tall to flatten", "render_limit")
+            if math.ceil(w * z) * math.ceil(h * z) > MAX_PIXELS:
+                z *= 0.99
+            if math.ceil(w * z) * math.ceil(h * z) > MAX_PIXELS:
+                raise WorkerError("page too large to flatten", "render_limit")
             pix = page.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False, annots=True)
+            data = pix.tobytes("jpeg", jpg_quality=JPEG_QUALITY)
+            del pix
+            budget -= len(data)
+            if budget < 0:
+                raise WorkerError("split this batch or reduce the flattening resolution", "render_limit")
             new = out.new_page(width=w, height=h)
-            new.insert_image(new.rect, stream=pix.tobytes("jpeg", jpg_quality=JPEG_QUALITY),
-                             keep_proportion=False)
-        n = out.page_count
+            new.insert_image(new.rect, stream=data, keep_proportion=False)
         out.save(dst, garbage=4, deflate=True)
-    return n
+    return budget

@@ -28,3 +28,26 @@ test("watermark warns about hidden images and can bake a whole document into one
  assert.equal((await call("pdf_extract","images",{minSide:0},flat.files)).files.length,1);
  assert.match((await probe("dump",input)).pages[0].text,/Visible/);
 });
+test("a visible image with a nonzero generation survives cleanup",async()=>{
+ const stream="q 80 0 0 80 10 10 cm /Logo Do Q";
+ let pdf="%PDF-1.4\n";
+ const offsets=[];
+ for(const [i,content] of [
+  "<< /Type /Catalog /Pages 2 0 R >>",
+  "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Logo 5 1 R >> >> /Contents 4 0 R >>",
+  "<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream",
+  "<< /Type /XObject /Subtype /Image /Width 20 /Height 20 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length 1200 >>\nstream\n"+"R00".repeat(400)+"\nendstream"
+ ].entries()){
+  const gen=i===4?1:0;
+  offsets.push(String(pdf.length).padStart(10,"0")+" 0000"+gen+" n \n");
+  pdf+=(i+1)+" "+gen+" obj\n"+content+"\nendobj\n";
+ }
+ const xref=pdf.length;
+ pdf+="xref\n0 6\n0000000000 65535 f \n"+offsets.join("")+"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
+ const source={...input,path:path.join(work,"incremental.pdf")};
+ fs.writeFileSync(source.path,pdf);
+ const scan=await call("pdf_security","hidden-scan",{removeImages:true},[source]);
+ assert.doesNotMatch(JSON.stringify(scan.report),/Unreferenced|Unused resource/);
+ assert.equal((await call("pdf_extract","images",{minSide:0},scan.files)).files.length,1);
+});

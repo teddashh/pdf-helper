@@ -12,6 +12,7 @@ picks the language. Use the pair for wording we chose, and a plain string for
 content that came out of the document.
 """
 
+import hashlib
 import os
 import re
 import secrets
@@ -504,6 +505,23 @@ def _launch_actions(doc, annotation_xref):
     return found
 
 
+def _proof_pages(doc):
+    """Bounded visual guard independent of the resource walker."""
+    budget = 180_000_000
+    proof = []
+    for page in doc:
+        w, h = page.rect.width, page.rect.height
+        if not 0 < max(w, h) <= 1_000_000 or min(w, h) <= 0:
+            raise WorkerError("invalid page dimensions", "render_limit")
+        scale = min(2, 1024 / max(w, h))
+        budget -= (int(w * scale) + 1) * (int(h * scale) + 1)
+        if budget < 0:
+            raise WorkerError("split the document to verify image removal", "render_limit")
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False, annots=True)
+        proof.append((pix.width, pix.height, hashlib.sha256(pix.samples_mv).digest()))
+    return proof
+
+
 def op_hidden_scan(payload, out_dir):
     """Report scripts, embedded files, external actions and invisible text."""
     item = _one(payload)[0]
@@ -616,10 +634,13 @@ def op_hidden_scan(payload, out_dir):
             sections.append(_note("Nothing found", "未發現問題", "No hidden content was found in this file.", "這個檔案沒有發現隱藏內容。"))
 
         if options.get("removeImages"):
+            proof = _proof_pages(doc)
             pdf_hidden_images.remove(doc)
             path = out_path(out_dir, "inspected.pdf")
             doc.save(path, garbage=4, deflate=True)
             with open_pdf(path) as result:
+                if proof != _proof_pages(result):
+                    raise WorkerError("image removal changed visible content; no copy returned", "bad_options")
                 remaining = len(pdf_hidden_images.find(result))
             sections.append(_pairs("Reopened copy", "重開副本檢查",
                                    [[_t("Remaining hidden images", "剩餘未顯示圖片"), str(remaining)]]))

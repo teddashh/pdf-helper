@@ -478,7 +478,7 @@ def _redact(item, out_dir, options, rules, style, counts, audit, locations, pres
             page = doc[index]
             text = page.get_text()
             audit["empty"] += not text.strip()
-            audit["images"] += bool(page.get_images())
+            audit["images"] += bool(page.get_images() or page.get_image_info())
             hits = _scan(text, rules)
             if not hits:
                 continue

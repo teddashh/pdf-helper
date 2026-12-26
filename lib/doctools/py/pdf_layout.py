@@ -247,6 +247,7 @@ def op_watermark(payload, out_dir):
         raise WorkerError("invalid flatten option", "bad_options")
     hidden = 0
     stamped = 0
+    flatten_budget = 100 * 1024 * 1024
     remaining = 20_000
     for position, item in enumerate(items):
         progress(int(position / len(items) * 95), os.path.basename(str(item.get("name") or "")))
@@ -267,7 +268,7 @@ def op_watermark(payload, out_dir):
                 with tempfile.TemporaryDirectory(dir=out_dir) as scratch:
                     source = Path(scratch) / "stamped.pdf"
                     doc.save(source, **SAVE)
-                    pdf_flatten.flatten(source, Path(path), options.get("dpi", 200))
+                    flatten_budget = pdf_flatten.flatten(source, Path(path), options.get("dpi", 200), flatten_budget)
             else:
                 doc.save(path, **SAVE)
             files.append(describe(path))

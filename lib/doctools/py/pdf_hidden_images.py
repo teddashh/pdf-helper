@@ -36,8 +36,8 @@ MAX_OLD_VERSIONS = 6
 THUMB_PX = 96
 MAX_THUMBS = 8
 
-_REF = re.compile(r"(\d+) 0 R")
-_ENTRY = re.compile(r"/([^\s/<>\[\]()]+)\s+(\d+) 0 R")
+_REF = re.compile(r"(\d+)\s+\d+\s+R\b")
+_ENTRY = re.compile(r"/([^\s/<>\[\]()]+)\s+(\d+)\s+\d+\s+R\b")
 _TOKEN = re.compile(
     rb"%[^\r\n]*"
     rb"|\((?:[^()\\]|\\.|\((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\))*\))*\)"
@@ -164,7 +164,7 @@ class _Walker:
                 continue
             if re.search(r"/Type\s*/Pages?\b", obj):
                 continue
-            obj = re.sub(r"/(?:Parent|P|Popup|Dest|IRT)\s*\d+ 0 R", "", obj)
+            obj = re.sub(r"/(?:Parent|P|Popup|Dest|IRT)\s*\d+\s+\d+\s+R\b", "", obj)
             todo.extend(int(r) for r in _REF.findall(obj))
         return found
 
