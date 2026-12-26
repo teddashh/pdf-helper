@@ -3,7 +3,7 @@ import {abortable,maxBytes} from "./engine.mjs";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-function pdfName(name) {
+export function pdfName(name) {
   if (typeof name!=="string" || !/[.]pdf$/i.test(name) || name.includes("\0") ||
       /[/\\]|^[a-z]:/i.test(name)) throw new Error("file");
   const stem = name.slice(0,-4).normalize("NFC").replace(/[\p{Cc}\p{Cf}<>:"|?*]/gu,"_").trim();
