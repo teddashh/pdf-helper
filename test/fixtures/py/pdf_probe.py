@@ -574,6 +574,33 @@ def handle(payload):
         doc.save(payload["path"])
         doc.close()
         return {"path": payload["path"]}
+    if op == "make_radio_group":
+        with fitz.open() as doc:
+            page = doc.new_page()
+            def add(obj):
+                x = doc.get_new_xref()
+                doc.update_object(x, obj)
+                return x
+            parent = add("<</FT/Btn/T(Region)/Ff 32768/V/Off>>")
+            off = add("<</Type/XObject/Subtype/Form/BBox[0 0 16 16]>>")
+            doc.update_stream(off, b"q Q")
+            on = add("<</Type/XObject/Subtype/Form/BBox[0 0 16 16]>>")
+            doc.update_stream(on, b"0 0 16 16 re f")
+            kids = []
+            for name, x in [("North", 20), ("South", 60)]:
+                child = add(f"<</Type/Annot/Subtype/Widget/Rect[{x} 30 {x+16} 46]/Parent {parent} 0 R"
+                            f"/AS/Off/AP<</N<</{name} {on} 0 R/Off {off} 0 R>>>>>>")
+                kids.append(f"{child} 0 R")
+            refs = "[" + " ".join(kids) + "]"
+            doc.xref_set_key(parent, "Kids", refs)
+            doc.xref_set_key(page.xref, "Annots", refs)
+            doc.xref_set_key(doc.pdf_catalog(), "AcroForm", f"<</Fields[{parent} 0 R]>>")
+            doc.save(payload["path"])
+        return {}
+    if op == "radio_state":
+        with fitz.open(payload["path"]) as doc:
+            states = [doc.xref_get_key(w.xref, "AS")[1][1:] for page in doc for w in page.widgets()]
+            return {"selected": [s for s in states if s != "Off"]}
     if op == "make_form":
         # An AcroForm with one of each kind of field worth filling in.
         doc = fitz.open()

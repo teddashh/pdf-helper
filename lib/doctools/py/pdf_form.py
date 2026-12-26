@@ -200,11 +200,14 @@ def _batch_fields(item, headers, options, count):
         if doc.page_count * count > 2500:
             raise WorkerError("use a smaller batch (up to 2,500 pages)", "too_many_pages")
         fields = {}
+        radios = {}
         for page in doc:
             for widget in page.widgets():
                 name = widget.field_name
                 if not name or widget.field_type in UNFILLABLE:
                     continue
+                if widget.field_type == fitz.PDF_WIDGET_TYPE_RADIOBUTTON:
+                    radios.setdefault(name, []).append((widget.xref, widget.on_state()))
                 fields[name] = _kind(widget)
                 if len(fields) > 500:
                     raise WorkerError("use a template with at most 500 fields", "bad_input")
@@ -218,15 +221,24 @@ def _batch_fields(item, headers, options, count):
             raise WorkerError("check mapping: each PDF field = one existing data column", "bad_options")
         mapping[name] = column
         seen.add(name)
-    return fields, mapping
+    return fields, mapping, {name: group for name, group in radios.items() if len(group) > 1}
 
 
-def _fill_record(doc, row, mapping):
+def _fill_record(doc, row, mapping, radios):
     """Only report the record and field, never values from the data file."""
     if row is None:
         return _t("Wrong number of columns", "欄位數不符")
     if not mapping:
         return _t("Map at least one field", "請指定至少一組欄位對應")
+    chosen = {}
+    for name, group in radios.items():
+        if name not in mapping:
+            continue
+        value = row.get(mapping[name], "")
+        matches = [xref for xref, state in group if state and state == value]
+        if len(matches) != 1:
+            return _t(f"Choose one export value: {name}", f"請指定唯一選項值：{name}")
+        chosen[name] = matches[0]
     for page in doc:
         for widget in page.widgets():
             name = widget.field_name
@@ -245,8 +257,13 @@ def _fill_record(doc, row, mapping):
             value = row[column]
             if widget.field_flags & fitz.PDF_FIELD_IS_READ_ONLY:
                 return _t(f"Read-only field: {name}", f"唯讀欄位：{name}")
+            if name in chosen:
+                if widget.xref == chosen[name]:
+                    widget.field_value = value
+                    widget.update()
+                continue
             if widget.field_flags & fitz.PDF_FIELD_IS_REQUIRED and (
-                not value.strip() or (widget.field_type in TICKABLE and value.lower() in UNTICKED)
+                not value.strip() or (widget.field_type in TICKABLE and value.strip().lower() in UNTICKED)
             ):
                 return _t(f"Required: {name}", f"必填欄位：{name}")
             if len(value) > min(widget.text_maxlen or 4096, 4096):
@@ -257,6 +274,11 @@ def _fill_record(doc, row, mapping):
                 _apply(widget, value)
             except WorkerError:
                 return _t(f"Invalid choice: {name}", f"選項不符：{name}")
+    for name, selected in chosen.items():
+        for xref, state in radios[name]:
+            expected = "/" + state if xref == selected else "/Off"
+            if doc.xref_get_key(xref, "AS")[1] != expected:
+                return _t(f"Cannot confirm radio selection: {name}", f"無法確認單選狀態：{name}")
     return None
 
 
@@ -273,7 +295,7 @@ def _batch(items, options, out_dir):
     sample = options.get("previewRow", 1)
     if mode == "preview" and (type(sample) is not int or not 1 <= sample <= len(rows)):
         raise WorkerError(f"choose a preview record from 1 to {len(rows)}", "bad_options")
-    fields, mapping = _batch_fields(item, headers, options, len(rows))
+    fields, mapping, radios = _batch_fields(item, headers, options, len(rows))
     statuses = []
     files = []
     size = 0
@@ -289,7 +311,7 @@ def _batch(items, options, out_dir):
             for number, row in enumerate(rows, 1):
                 progress(95 * (number - 1) // len(rows), f"{number}/{len(rows)}")
                 with open_pdf(item["path"], item.get("password")) as doc:
-                    issue = _fill_record(doc, row, mapping)
+                    issue = _fill_record(doc, row, mapping, radios)
                     statuses.append([str(number), issue or _t("Valid", "通過")])
                     if issue:
                         errors += 1

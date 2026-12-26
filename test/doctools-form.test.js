@@ -230,3 +230,16 @@ test("a template must not silently reuse a previous person's answer in another r
   assert.match(section(checked.report,"Records").rows[0][1].en,/company/);
   assert.doesNotMatch(JSON.stringify(checked.report),/private answer/);
 });
+
+test("batch radio groups use explicit export values, never a catch-all tick",async()=>{
+  const out=outDir("radio");
+  const pdf={...FORM,path:path.join(out,"choice.pdf")};
+  await probe({op:"make_radio_group",path:pdf.path});
+  const data={path:path.join(out,"data.csv"),kind:"csv",name:"data.csv"};
+  for(const choice of ["yes","South","North"]){
+    fs.writeFileSync(data.path,"Region\n"+choice+"\n");
+    const result=await form({op:"fill",inputs:[pdf,data],outDir:outDir("radio-"+choice),options:{}});
+    if(choice==="yes")assert(!result.files?.length);
+    else assert.deepEqual((await probe({op:"radio_state",path:result.files[0].path})).selected,[choice]);
+  }
+});
