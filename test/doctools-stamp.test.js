@@ -333,10 +333,10 @@ test("both stamping tools ask the browser for a PDF and an image", () => {
 // A tool that has not asked for a mixed-kind combination must not grow one by
 // accident. A single group may still express a useful exact/minimum count,
 // such as two PDFs for merge or document comparison.
-test("no other tool claims to want a mixed-kind combination", () => {
+test("only batch forms, stamps and image watermarks combine input kinds", () => {
   const registry = require("../lib/doctools/registry");
   assert.deepEqual(
     registry.catalogue().tools.filter((t) => t.inputs?.groups?.length > 1).map((t) => t.id),
-    ["pdf-stamp", "pdf-seam-stamp"],
+    ["pdf-fill", "pdf-stamp", "pdf-seam-stamp", "pdf-watermark"],
   );
 });
