@@ -21,10 +21,12 @@ function ranges(numbers) {
 async function markerPages(pages,sources,qr,signal,checking) {
   const matches = [];
   let scanner;
-  if (qr) {
-    const Detector = Reflect.get(globalThis,"BarcodeDetector");
-    if (!Detector || !(await abortable(Detector.getSupportedFormats(),signal)).includes("qr_code")) throw new Error("unsupported");
-    scanner = new Detector({formats:["qr_code"]});
+  function qrMatches({data:pixels,width,height}) {
+    return abortable(new Promise((resolve,reject)=>{
+      scanner.onmessage = event=>resolve(event.data===true);
+      scanner.onerror = scanner.onmessageerror = ()=>reject(new Error("qr"));
+      scanner.postMessage({pixels,width,height,expected:qr},[pixels.buffer]);
+    }),signal);
   }
   const canvas = document.createElement("canvas");
   try {
@@ -33,12 +35,14 @@ async function markerPages(pages,sources,qr,signal,checking) {
       checking(i);
       await drawPage(sources,page,canvas,1200,signal);
       // A separator is opt-in. Do not treat arbitrary QR data or URLs as instructions.
-      const found = qr ? (await abortable(scanner.detect(canvas),signal)).some(item=>item.rawValue===qr)
-        : hasPatch(canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height));
+      const image = canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height);
+      if (qr) scanner ??= new Worker(new URL("qr-worker.js",import.meta.url));
+      const found = qr ? await qrMatches(image) : hasPatch(image);
       if (found) matches.push(i);
     }
     return matches;
   } finally {
+    scanner?.terminate();
     canvas.width = canvas.height = 0;
   }
 }
@@ -73,7 +77,7 @@ export function mountPacket({ui,source,download,inspect,thumbnails}) {
       blank:ui("Split after white pages without text or annotations. Check the preview before excluding them.","在無文字與註解的全白頁後分件。請核對預覽後再排除。"),
       keyword:ui("Every page containing these words starts a file. Scans need OCR first.","每張含關鍵字的頁面都是新檔首頁。掃描頁需先做 OCR。"),
       patch:ui("Place a printed Patch T sheet between documents. Each marker ends the previous file and stays in it unless excluded.","在每份文件間插入列印好的 Patch T 分隔頁。它預設保留在前一份文件末頁。"),
-      qr:ui("Needs browser QR support. Only the exact value ends a file. The matching page is kept by default.","瀏覽器需支援 QR 辨識。只在內容完全相符的頁面後分件，預設保留該頁。"),
+      qr:ui("Use one QR code per separator. An exact match ends a file. The page is kept by default.","每張分隔頁請放一個 QR 碼。內容完全相符才會分件，預設保留該頁。"),
       size:ui("Measures the exported PDFs. A single oversized page must be compressed before splitting.","依實際輸出檔案大小分件。單頁若超過上限，請先壓縮。"),
     }[rule];
   }
@@ -115,7 +119,7 @@ export function mountPacket({ui,source,download,inspect,thumbnails}) {
     } catch (e) {
       const errors = {
         invalid:ui("Check the highlighted setting.","請檢查分件條件。"),
-        unsupported:ui("QR scanning is unavailable here. Try Patch T separators.","此瀏覽器無法讀取 QR，請改用 Patch T 分隔頁。"),
+        qr:ui("Unable to read QR codes. Reload or try Patch T separators.","無法讀取 QR 碼，請重新載入或改用 Patch T 分隔頁。"),
         oversize:ui("Too large. Reduce the pages or compress first.","容量超出設定，請減少頁數或先壓縮。"),
         empty:ui("No matches. The previous plan is unchanged.","找不到符合條件的頁面，原分界未變更。"),
       };

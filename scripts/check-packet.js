@@ -22,7 +22,13 @@ async function checkPacket() {
     const errors = [], writes = [];
     page.on("pageerror",e=>errors.push(e.message));
     page.on("request",r=>{ if(r.method()!=="GET") writes.push(r.url()); });
-    await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:"+addr.port+"/apps/pdf");
+    const url=process.env.STUDIO_URL || "http://127.0.0.1:"+addr.port+"/apps/pdf";
+    await page.route("**/*",route=>{
+      if (new URL(route.request().url()).origin===new URL(url).origin) return route.continue();
+      errors.push("Unexpected network request");
+      return route.abort();
+    });
+    await page.goto(url);
     await page.waitForSelector(".sheet canvas[data-painted]");
     const click = id=>page.click("#pk-"+id);
     const names = page.locator(".pk-name");
@@ -34,6 +40,27 @@ async function checkPacket() {
       return fs.readFileSync(await result.path());
     };
     assert.equal(await page.locator("#ps-split").count(),1);
+    const qrInput=execFileSync(resolvePython(),["-c",`
+import cv2,sys,pymupdf as pdf
+d=pdf.open()
+for contents in ["https://example.invalid/test","SPLIT-42","SPLIT-420"]:
+    p=d.new_page()
+    qr=cv2.QRCodeEncoder_create().encode(contents)
+    png=cv2.imencode(".png",cv2.resize(qr,(480,480),interpolation=cv2.INTER_NEAREST))[1]
+    p.insert_image(pdf.Rect(110,230,490,610),stream=png.tobytes())
+sys.stdout.buffer.write(d.tobytes())`]);
+    await page.setInputFiles("#ps-files",{name:"codes.pdf",mimeType:"application/pdf",buffer:qrInput});
+    await page.waitForSelector("#ps-sample",{state:"hidden"});
+    await page.click("#ps-split");
+    await rule("qr");
+    await page.fill("#pk-word","SPLIT-42");
+    await click("apply");
+    await ready();
+    assert.deepEqual(await page.locator(".pk-divider").evaluateAll(nodes=>nodes.map(node=>node.getAttribute("data-index"))),["1"]);
+    assert.equal(await names.count(),2);
+    await click("close");
+    await page.reload();
+    await page.waitForSelector(".sheet canvas[data-painted]");
     await page.click("#ps-split");
     await page.waitForSelector("#pk-tiles canvas[data-painted]");
     const widths = async()=>{
@@ -157,7 +184,7 @@ with pymupdf.open(stream=sys.stdin.buffer.read(),filetype="pdf") as doc:
     assert.match(await page.textContent("#pk-status"),/取消/);
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);
-    console.log("Packet review, mark/omit, ZIP pages, budgets, Patch T, cancellation, 320–1440px and both languages passed.");
+    console.log("Packet review, mark/omit, ZIP pages, budgets, Patch T and exact QR, cancellation, 320–1440px and both languages passed.");
   } finally {
     await browser.close();
     await new Promise(resolve=>server.close(resolve));
