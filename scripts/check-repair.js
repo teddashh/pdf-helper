@@ -1,0 +1,71 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { once } = require("node:events");
+const { chromium } = require("playwright");
+const { start } = require("../server");
+const { runWorker } = require("../lib/doctools/python");
+
+async function checkRepair() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(),"photo-repair-"));
+  const server = start(0,directory);
+  let browser;
+  try {
+    await once(server,"listening");
+    const address = server.address();
+    assert(address && typeof address!=="string");
+    const base = "http://127.0.0.1:"+address.port;
+    const file = path.join(directory,"photo.png");
+    const fixture = {pyDir:path.join(__dirname,"../test/fixtures/py")};
+    await runWorker("pdf_probe.py",{op:"make_chop",path:file,width:340,height:480},fixture);
+    browser = await chromium.launch();
+    const page = await browser.newPage({locale:"en-US",viewport:{width:390,height:844}});
+    const errors = [];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(base+"/apps/doctools#scan-repair");
+    await page.waitForSelector("#drop");
+    await page.setInputFiles("#picker",file);
+    await page.waitForSelector(".dt-file");
+    await page.selectOption("#opt-perspective","manual");
+    const corner=page.locator(".repair-corner").first();
+    await corner.waitFor({timeout:5000});
+    assert.equal(await page.locator(".repair-corner").count(),4);
+    await corner.press("Shift+ArrowRight");
+    const edited=await page.inputValue("#opt-corners");
+    assert.ok(edited.length>0);
+    await page.uncheck("#opt-deskew");
+    await corner.waitFor();
+    assert.equal(await page.inputValue("#opt-corners"),edited);
+    assert.equal(await page.locator("html").evaluate(el=>el.scrollWidth),390);
+    await corner.scrollIntoViewIfNeeded();
+    const box=await corner.boundingBox();
+    assert(box);
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width/2+9,box.y+box.height/2+6);
+    await page.mouse.up();
+    assert.notEqual(await page.inputValue("#opt-corners"),edited);
+    await page.click("#run");
+    await page.waitForSelector("a[download][href$='/repaired.pdf']");
+    const proof = page.locator("a[download][href$='/comparison.pdf']");
+    const [doc] = await Promise.all([page.waitForEvent("download"),proof.click()]);
+    const rendered = await runWorker("pdf_probe.py",{op:"dump",path:await doc.path()},fixture);
+    assert.match(rendered.pages[0].text,/Before/);
+    await page.setViewportSize({width:1250,height:900});
+    await page.setInputFiles("#picker",path.join(__dirname,"../public/studio/sample.pdf"));
+    await page.waitForSelector(".repair-sheet canvas");
+    await page.locator(".repair-next").click();
+    await page.waitForFunction(()=>globalThis.document.querySelector(".repair-page")?.textContent?.includes("2 / 6"));
+    await page.click("[data-drop]");
+    await page.waitForSelector(".repair-sheet",{state:"detached"});
+    assert.deepEqual(errors,[]);
+    console.log("Scan corner drag, keyboard, layout, PDF page navigation and comparison download passed.");
+  } finally {
+    await browser?.close();
+    await new Promise(resolve=>server.close(resolve));
+    fs.rmSync(directory,{recursive:true});
+  }
+}
+checkRepair().catch(error=>{console.error(error);process.exitCode=1;});
