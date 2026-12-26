@@ -1,9 +1,11 @@
 import {abortable, maxBytes} from "./engine.mjs";
 
-// Each supported configuration consumes one PDF and produces exactly one PDF.
+// Each step transforms one PDF or audits the final output without changing its bytes.
 // Keep passwords, arbitrary outputs and actions with side effects out of recipes.
 export const pipelineFields = {
-  "pdf-ocr":["languages","skipPagesWithText"],
+  "pdf-ocr":["languages","skipPagesWithText","pages"],
+  "deident":["detect","style","blackBars","clearProperties"],
+  "submission-check":["pageSize","detect"],
   "pdf-rotate":["angle"],
   "pdf-page-size":["paper","orientation","fit"],
   "pdf-border":["style","colour","width"],
@@ -45,6 +47,7 @@ export function validatePipeline(steps,catalogue) {
       const lang = globalThis.document?.documentElement.lang.startsWith("zh") ? "zh" : "en";
       throw problem("unavailable",index,blocked?.[lang]);
     }
+    if (tool==="submission-check" && index!==steps.length-1) throw problem("terminal",index);
     const supplied = step.options === undefined ? {} : step.options;
     const keys = pipelineFields[tool];
     if (!supplied || typeof supplied!=="object" || Array.isArray(supplied) ||
@@ -173,6 +176,7 @@ export async function runPipeline(file,steps,config) {
   if (await abortable(file.slice(0,5).text(),signal)!=="%PDF-") throw problem("file",0);
   let source = "/uploads?name="+encodeURIComponent(file instanceof File ? file.name : "studio.pdf");
   let bytes = file.size;
+  let pdf = file;
   const headers = catalogue.draftScope ? {"X-Studio-Scope":catalogue.draftScope} : undefined;
   for (const [index,step] of plan.entries()) {
     const info = {index,total:plan.length,tool:step.tool};
@@ -183,20 +187,33 @@ export async function runPipeline(file,steps,config) {
     const upload = await request(source,index,{method:"POST",headers,body:index ? undefined : file,signal:transfer()});
     if (!uploadId(upload?.id) || upload.kind!=="pdf" || upload.bytes!==bytes) throw problem("result",index);
     const job = await execute(step,upload,index,signal,notify);
-    const files = job.result?.files;
-    const output = files?.[0];
-    if (!Array.isArray(files) || files.length!==1 || typeof output?.name!=="string" ||
-      !/^[^/\\]+\.pdf$/i.test(output.name) || !Number.isSafeInteger(output.bytes) || output.bytes<=0) throw problem("result",index);
-    if (output.bytes>maxBytes) throw problem("limit",index);
-    const path = "/jobs/"+job.id+"/files/"+encodeURIComponent(output.name);
+    const report = job.result?.report;
+    if ((step.tool==="deident" && !report?.privacy) ||
+      (step.tool==="pdf-ocr" && !report?.ocr?.[0]?.ranges)) throw problem("result",index);
+    const details = {...info,jobId:job.id,report};
     const final = index===plan.length-1;
+    const audit = step.tool==="submission-check";
+    if (audit) {
+      if (!Number.isSafeInteger(report?.issues) || report.issues<0) throw problem("result",index);
+    } else {
+      const files = job.result?.files;
+      const output = files?.[0];
+      if (!Array.isArray(files) || files.length!==1 || typeof output?.name!=="string" ||
+        !/^[^/\\]+\.pdf$/i.test(output.name) || !Number.isSafeInteger(output.bytes) || output.bytes<=0) throw problem("result",index);
+      if (output.bytes>maxBytes) throw problem("limit",index);
+      const path = "/jobs/"+job.id+"/files/"+encodeURIComponent(output.name);
+      if (review || final || plan[index+1]?.tool==="submission-check") pdf = await request(path,index,{signal:transfer()},output);
+      source = path+"/stage";
+      bytes = output.bytes;
+    }
+    signal.throwIfAborted();
+    if (report) config.onReport?.(details);
     if (review || final) {
-      const pdf = await request(path,index,{signal:transfer()},output);
       signal.throwIfAborted();
       if (review) {
         notify("review",job);
         signal.throwIfAborted();
-        const accepted = await abortable(review(pdf,{...info,jobId:job.id,report:job.result.report}),signal);
+        const accepted = await abortable(review(pdf,details),signal);
         if (accepted!==true) throw new DOMException("Cancelled","AbortError");
       }
       signal.throwIfAborted();
@@ -205,7 +222,5 @@ export async function runPipeline(file,steps,config) {
         return pdf;
       }
     }
-    source = path+"/stage";
-    bytes = output.bytes;
   }
 }

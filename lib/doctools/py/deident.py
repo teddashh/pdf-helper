@@ -459,7 +459,8 @@ def op_document(payload, out_dir):
             "Narrow the page range to review the remaining matches.",
             "請縮小頁面範圍，檢視其餘偵測項目。",
         )})
-    return {"files": files, "report": {"sections": sections}}
+    privacy = {key: audit[key] for key in ("images", "empty", "outside", "remaining", "places")}
+    return {"files": files, "report": {"sections": sections, "privacy": privacy}}
 
 
 def _redact(item, out_dir, options, rules, style, counts, audit, locations, preserve, position, of):
@@ -516,6 +517,9 @@ def _redact(item, out_dir, options, rules, style, counts, audit, locations, pres
             return None
         name = options.get("outputName") if of == 1 else None
         path = unique_out_path(out_dir, force_suffix(name or f"{_stem(item.get('name'))}_masked.pdf", "pdf"))
+        if options.get("clearProperties"):
+            doc.set_metadata({})
+            doc.del_xml_metadata()
         doc.save(path, **SAVE)
     with open_pdf(path) as result:
         for index in indices:

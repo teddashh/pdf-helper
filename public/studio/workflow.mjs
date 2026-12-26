@@ -61,8 +61,47 @@ function setting(field,options,label) {
   return row;
 }
 
+function warning({report,tool}) {
+  if (tool==="submission-check") return report?.issues!==0;
+  if (tool==="deident") {
+    const scan = report?.privacy;
+    return !scan || !!(scan.images || scan.remaining || scan.empty || scan.outside);
+  }
+  const ranges = report?.ocr?.[0]?.ranges;
+  return tool==="pdf-ocr" && (!ranges || Object.keys(ranges).some(key=>!["recognized","existing"].includes(key)));
+}
+
+// Keep coverage and retry guidance attached to the exact PDF, even without a review pause.
+function quality(details,ui) {
+  const {tool,report,index} = details;
+  const panel = document.createElement("details");
+  panel.className = "wf-quality";
+  const caption = {
+    "pdf-ocr":ui("OCR coverage","辨識覆蓋範圍"),
+    "deident":ui("Redaction check","塗銷複核"),
+    "submission-check":ui("Pre-submission check · PDF unchanged","送件前檢核 · 未變更檔案")
+  }[tool];
+  panel.open = warning(details);
+  panel.classList.toggle("attention",panel.open);
+  panel.append(create("summary",(index+1)+" · "+caption+(panel.open ? ui(" · Review required"," · 請複核") : "")));
+  const label = value=>typeof value==="object" ? ui(value.en,value.zh) : String(value);
+  const body = create("div");
+  for (const section of report.sections) {
+    if (section.type==="table" && !["What to fix","Pages to review","Text coverage"].includes(section.title.en)) continue;
+    body.append(create("strong",label(section.title)));
+    if (section.text) body.append(create("p",label(section.text)));
+    for (const row of section.rows ?? []) {
+      body.append(create("div",row.slice(section.type==="table" ? 1 : 0).map(label).join(" · ")));
+    }
+  }
+  panel.append(body);
+  return panel;
+}
+
+const hasReport = ({tool})=>["pdf-ocr","deident","submission-check"].includes(tool);
+
 // Paint a fresh pair before accepting approval. Page counts can change at every step.
-async function compare(before,after,signal,ui) {
+async function compare(before,after,signal,ui,details) {
   const sources = [];
   const proof = get("proof");
   const approve = get("approve");
@@ -88,6 +127,37 @@ async function compare(before,after,signal,ui) {
         } else fig.append(ui("No corresponding page","無對應頁"));
         pair.push(fig);
       }
+      if (hasReport(details)) pair.unshift(quality(details,ui));
+      if (details.tool==="pdf-ocr") {
+        const page = await abortable(sources[1].pdf.getPage(position+1),draw);
+        const text = await abortable(page.getTextContent(),draw);
+        const extracted = text.items.map(item=>item.str+(item.hasEOL ? "\n" : " ")).join("").trim();
+        const confidence = details.report.ocr[0].confidence[position+1];
+        const caption = ui("Searchable text","可搜尋文字")+(confidence!=null ? " · "+ui("Confidence ","信心 ")+confidence+"%" : "");
+        const reading = document.createElement("details");
+        reading.className = "wf-quality";
+        reading.open = true;
+        const content = create("pre",extracted || ui("No selectable text","無可選取文字"));
+        content.className = "wf-extracted";
+        reading.append(create("summary",caption),content);
+        pair.push(reading);
+      }
+      const jump = document.createElement("input");
+      const go = document.createElement("button");
+      if (total>1) {
+        const line = create("div");
+        line.className = "wf-line wf-jump";
+        jump.className = "input";
+        jump.type = "number";
+        jump.min = "1";
+        jump.max = String(total);
+        jump.required = true;
+        jump.value = String(position+1);
+        jump.setAttribute("aria-label",ui("Page number","頁碼"));
+        go.textContent = ui("Go to page","跳頁");
+        line.append(jump,go);
+        pair.push(line);
+      }
       proof.replaceChildren(...pair);
       get("reviewer").hidden = approve.hidden = false;
       get("page").textContent = (position+1)+" / "+total+" · "+ui("Output","輸出")+" "+Math.min(position+1,sources[1].pdf.numPages)+" / "+sources[1].pdf.numPages;
@@ -95,6 +165,10 @@ async function compare(before,after,signal,ui) {
       next.disabled = position===total-1;
       approve.disabled = false;
       const step = await abortable(new Promise(resolve=>{
+        go.onclick = ()=>{
+          const offset = jump.valueAsNumber-1-position;
+          if (jump.reportValidity() && offset) resolve(offset);
+        };
         previous.onclick = ()=>resolve(-1);
         next.onclick = ()=>resolve(1);
         approve.onclick = ()=>resolve(0);
@@ -120,12 +194,16 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     !spec(id).limits?.some(limit=>limit.level==="blocked"));
   const label = item=>ui(item.en,item.zh);
   const presets = [
+    ["privacy","Redact & check","去識別化與送檢",["deident","submission-check"]],
     ["scan","Searchable scans","掃描件辨識與編頁",["pdf-ocr","pdf-page-size","pdf-pageno"]],
     ["share","Number & compress","編頁並壓縮",["pdf-pageno","pdf-compress"]],
     ["fold","Rotate & bind","旋轉後裝訂",["pdf-rotate","pdf-booklet"]],
     ["handout","Handouts","列印講義",["pdf-nup"]],
   ].filter(item=>/** @type {string[]} */(item[3]).every(id=>available.includes(id)));
-  const make = tool=>({tool,options:{}});
+  const make = tool=>({tool,options:tool==="deident" ? {clearProperties:true,style:"remove"} : {}});
+  const notices = new WeakMap();
+  const needsReview = file=>notices.get(file)?.some(warning);
+  const reviewMessage = ui("Review required. Check the reports before sharing.","請先複核報告，再分享檔案。");
   const initial = server ? "share" : "fold";
   const recipe = id=>/** @type {string[]} */(presets.find(row=>row[0]===id)?.[3] ?? [available[0]]).map(make);
   let steps = recipe(initial);
@@ -142,6 +220,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     const cause = e.name==="AbortError" ? ui("Cancelled","已取消") :
       e.name==="TimeoutError" ? ui("Timed out. Check recent jobs before retrying.","已逾時，重試前請檢查作業紀錄。") :
       ({
+        terminal:ui("Place the pre-submission check last","送件前檢核必須是最後一步"),
         option:ui("Check this setting","請檢查設定"),unavailable:ui("Unavailable step","步驟無法在此執行"),
         plan:ui("Invalid workflow settings","流程設定無效"),file:ui("Cannot read this PDF","無法讀取這份 PDF"),
         limit:ui("File or page limit exceeded","超過檔案或頁數上限"),network:ui("Connection lost","連線中斷"),
@@ -243,6 +322,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
       row.append(remove);
     }
     get("results").append(row);
+    for (const details of notices.get(file) ?? []) get("results").append(quality(details,ui));
   }
   function pending(entry) {
     const row = create("div");
@@ -280,7 +360,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     get("results").replaceChildren();
     if (current) showResult(current,"studio-result.pdf");
     const done = batch.filter(entry=>entry.output).length;
-    get("count").textContent = batch.length ? ui("Ready ","已完成 ")+done+" / "+batch.length : ui("12 files · 60 MiB","12 份 · 60 MiB");
+    get("count").textContent = batch.length ? ui("Processed ","已處理 ")+done+" / "+batch.length : ui("12 files · 60 MiB","12 份 · 60 MiB");
     get("zip").hidden = !done;
     get("clear").hidden = !current && !batch.length && !batchPlan;
     get("choose").disabled = !!batchPlan;
@@ -315,7 +395,9 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
   };
   async function execute(file,plan,signal,prefix="") {
     let before = file;
-    return run(file,plan,{catalogue,signal,
+    const reports = [];
+    const output = await run(file,plan,{catalogue,signal,
+      onReport:details=>{ if (hasReport(details)) reports.push(details); },
       onProgress:({index,total,status:phase,tool,percent})=>{
         const verb = {
           running:ui("Processing","處理中"),queued:ui("Queued","等待中"),review:ui("Review","請比對"),
@@ -323,12 +405,14 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
         }[phase];
         status(prefix+(index+1)+" / "+total+" · "+label(spec(tool))+" · "+verb+(Number.isFinite(percent) ? " "+percent+"%" : ""));
       },
-      review:input("review").checked ? async current=>{
-        const accepted = await compare(before,current,signal,ui);
+      review:input("review").checked ? async (current,details)=>{
+        const accepted = await compare(before,current,signal,ui,details);
         before = current;
         return accepted;
       } : undefined,
     });
+    notices.set(output,reports);
+    return output;
   }
   function lock(active) {
     get("source").hidden = active;
@@ -354,6 +438,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
       if (!batch.length) {
         const file = await compose(AbortSignal.any([signal,AbortSignal.timeout(120000)]));
         current = await execute(file,plan,signal);
+        if (needsReview(current)) status(reviewMessage,true);
         return;
       }
       batchPlan = plan;
@@ -379,7 +464,9 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
         } finally { refresh(); }
       }
       const incomplete = batch.some(entry=>!entry.output);
-      status(incomplete ? ui("Review unfinished files below.","請檢查未完成的檔案。") : ui("All PDFs ready","所有 PDF 已完成"),incomplete);
+      if (incomplete) status(ui("Review unfinished files below.","請檢查未完成的檔案。"),true);
+      else if (batch.some(entry=>needsReview(entry.output))) status(reviewMessage,true);
+      else status(ui("All PDFs ready","所有 PDF 已完成"));
     } catch (error) { status(explain(error),error.name!=="AbortError"); }
     finally { running = null; lock(false); refresh(); }
   }

@@ -477,7 +477,7 @@ def handle(payload):
                 "而非文件時，通常無法辨識。",
             )
         )
-    elif confidence < 70:
+    elif totals["words"] and confidence < 70:
         sections.append(
             _note(
                 "The reading is uncertain",

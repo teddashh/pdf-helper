@@ -149,3 +149,27 @@ test("an account switch blocks the next batch upload before creating a job",asyn
   assert.equal(queue.list("reader").length,0);
   assert.equal(requests.length,1);
 });
+
+test("review reports survive unattended runs and final preflight audits exactly the downloaded PDF",async t=>{
+  const {runPipeline,validatePipeline}=await pipeline();
+  const {requests,directory}=await fixture(t);
+  const {runWorker}=require("../lib/doctools/python");
+  const probe=payload=>runWorker("pdf_probe.py",payload,{pyDir:path.join(__dirname,"fixtures","py")});
+  const source=path.join(directory,"source.pdf");
+  await probe({op:"make_lines",path:source,font:"china-t",pages:[["身分證A123456789先生"],[]]});
+  const file=new File([fs.readFileSync(source)],"input.pdf");
+  const plan=[{tool:"deident",options:{style:"remove",clearProperties:true}},{tool:"submission-check"}];
+  assert.throws(()=>validatePipeline([...plan,steps[0]],catalogue()),{code:"terminal"});
+  const reports=[];
+  const result=await runPipeline(file,plan,{catalogue:catalogue(),onReport:r=>reports.push(r)});
+  assert.deepEqual(reports.map(r=>r.tool),["deident","submission-check"]);
+  assert.equal(reports[0].report.privacy.remaining,0);
+  assert.ok(reports[1].report.issues>0);
+  assert.doesNotMatch(JSON.stringify(reports),/A123456789/);
+  const output=path.join(directory,"output.pdf");
+  fs.writeFileSync(output,Buffer.from(await result.arrayBuffer()));
+  const checked=await probe({op:"dump",path:output});
+  assert.doesNotMatch(checked.pages[0].text,/A123456789/);
+  assert.equal(requests.filter(r=>r.endsWith("/stage")).length,1);
+  assert.equal(requests.filter(r=>r.startsWith("GET")&&r.includes("/files/")).length,1);
+});

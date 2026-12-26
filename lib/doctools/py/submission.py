@@ -547,7 +547,7 @@ def op_check(payload, out_dir):
             ),
         })
 
-    return {"report": {"sections": sections}}
+    return {"report": {"sections": sections, "issues": len(problems)}}
 
 
 OPS = {"check": op_check}
