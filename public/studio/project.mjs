@@ -7,7 +7,7 @@ export function saveProject(plan, sources, scope, layout) {
   const files = ids.map(id => sources[id].file);
   const header = new TextEncoder().encode(JSON.stringify({
     format:"pdf-studio/1", scope, layout, selection:plan.selection,
-    pages:plan.pages.map(({source,index,angle,chapter})=>({source:ids.indexOf(source),index,angle,chapter})),
+    pages:plan.pages.map(({source,index,angle,chapter,marks})=>({source:ids.indexOf(source),index,angle,chapter,marks})),
     inputs:files.map(({name,size})=>({name,size}))
   }));
   if (header.length > headerLimit) throw new Error("limit");

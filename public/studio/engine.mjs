@@ -1,3 +1,4 @@
+import {paintMarks, stamp} from "./marks.mjs";
 import {navigation, writeOutline} from "./navigation.mjs";
 import { sheetPlan, maxPages } from "./plan.mjs";
 
@@ -60,6 +61,7 @@ export async function drawPage(sources, item, canvas, edge, signal, print = fals
     cancel = () => paint.cancel();
     signal.addEventListener("abort", cancel, {once:true});
     await abortable(paint.promise,signal);
+    paintMarks(canvas,item.marks,item.angle);
   } finally {
     if (cancel) signal.removeEventListener("abort", cancel);
     page.cleanup();
@@ -101,11 +103,12 @@ export async function assemble(sources, pages, layout = "pages") {
     }
     const group = await output.copyPages(doc, indices);
     nav?.reconnect(group,output.context);
-    positions.forEach((at, i) => {
+    for (const [i,at] of positions.entries()) {
       const copy = group[i];
       copy.setRotation(degrees((copy.getRotation().angle + pages[at].angle) % 360));
+      if (pages[at].marks?.length) await stamp(output,copy,pages[at],lib);
       copies[at] = copy;
-    });
+    }
   }
   if (layout === "pages") {
     for (const page of copies) output.addPage(page);

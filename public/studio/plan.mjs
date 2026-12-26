@@ -1,3 +1,4 @@
+import {validateMarks} from "./marks.mjs";
 // Selections are output positions. Source IDs and input page indices never change.
 export const maxPages = 500;
 
@@ -43,7 +44,7 @@ export class PagePlan {
           !Number.isInteger(item.index) || item.index < 0 || item.index >= counts[item.source] ||
           ![0,90,180,270].includes(item.angle)) throw new Error("project");
       if (item.chapter !== undefined && (typeof item.chapter !== "string" || item.chapter.length > 120)) throw new Error("project");
-      return {source:item.source,index:item.index,angle:item.angle,...(item.chapter ? {chapter:item.chapter} : {})};
+      return {source:item.source,index:item.index,angle:item.angle,...(item.marks ? {marks:validateMarks(item.marks)} : {}),...(item.chapter ? {chapter:item.chapter} : {})};
     });
     if (plan.sourceIds.length !== counts.length) throw new Error("project");
     plan.#sources = counts.length;
@@ -68,6 +69,8 @@ export class PagePlan {
   #commit(pages, selection) {
     if (pages.length > maxPages) throw new RangeError("limit");
     if (!pages.length) throw new RangeError("last");
+    if (pages.some(p=>p.marks) && new TextEncoder().encode(JSON.stringify(pages)).length>470*1024)
+      throw new RangeError("limit");
     if (this.pages.length) this.#save(this.#past);
     this.#future = [];
     this.pages = pages;
@@ -97,6 +100,13 @@ export class PagePlan {
     if (remaining.some((page, i) => page !== this.pages[i])) {
       this.#commit(remaining, this.selection.map((_, i) => at + i));
     }
+  }
+
+  markup(at,marks) {
+    if (!this.pages[at]) throw new RangeError("page");
+    const pages=this.pages.slice();
+    pages[at]={...pages[at],marks:marks.length ? validateMarks(marks) : undefined};
+    this.#commit(pages,[at]);
   }
 
   chapter(value) {
