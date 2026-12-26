@@ -22,6 +22,7 @@ page the wrong way up would otherwise come back silently missing that page.
 
 import os
 import re
+from time import monotonic
 
 import pymupdf as fitz
 import pytesseract
@@ -30,6 +31,7 @@ from _pdfutil import (
     font_for,
     force_suffix,
     open_pdf,
+    parse_pages,
     render_page,
     to_page_point,
     unique_out_path,
@@ -44,10 +46,22 @@ SAVE = {"garbage": 4, "deflate": True}
 # better.
 READ_DPI = 300
 
-# Recognition costs a second or two a page, so a very long document would sit
-# in the queue for an hour. It is stopped at a length that still finishes, and
-# the report says how much was left.
-MAX_PAGES = 200
+# Reclaim render caches between recognition windows. Typed and unselected
+# pages never consume a recognition slot. Reserve time to save the PDF and
+# exact retry ranges before the job controller's 30-minute wall clock limit.
+WINDOW = 200
+MAX_RECOGNITIONS = 500
+SOFT_LIMIT_SECONDS = 26 * 60
+
+OUTCOMES = {
+    "existing": ("Existing text", "原有文字"),
+    "recognized": ("Recognized", "已辨識"),
+    "weak": ("Low confidence", "信心偏低"),
+    "empty": ("No readable text", "未讀到文字"),
+    "failed": ("Recognition failed", "辨識失敗"),
+    "deferred": ("Processing limit", "超出本次處理上限"),
+    "excluded": ("Outside selection", "未選取"),
+}
 
 # How much of a page its own words have to cover before it counts as written
 # rather than scanned. Counting characters instead would strand a scan that
@@ -139,7 +153,11 @@ def _already_written(page):
         return False
     words = page.get_text("words")
     covered = sum(abs((x1 - x0) * (y1 - y0)) for x0, y0, x1, y1, *_ in words)
-    return covered / area >= WRITTEN_COVERAGE
+    if covered / area >= WRITTEN_COVERAGE:
+        return True
+    # A previous recognition can be a single short line. Do not duplicate
+    # invisible OCR text on retries, even below the ordinary coverage cutoff.
+    return bool(words) and any(run["type"] == 3 for run in page.get_texttrace())
 
 
 def _picture(page):
@@ -156,8 +174,8 @@ def _picture(page):
 def _which_way_up(picture):
     """How far clockwise the page has to turn to stand up, or 0 if unsure."""
     try:
-        found = pytesseract.image_to_osd(picture, output_type=pytesseract.Output.DICT)
-    except Exception:  # noqa: BLE001 - too little text to judge is the usual cause
+        found = pytesseract.image_to_osd(picture, output_type=pytesseract.Output.DICT, timeout=12)
+    except (RuntimeError, ValueError, OSError):  # too little text to determine orientation
         return 0
     if float(found.get("orientation_conf") or 0) < TURN_CONFIDENCE:
         return 0
@@ -193,6 +211,7 @@ def _lines(picture, languages):
         picture,
         lang="+".join(languages),
         config=SEGMENTATION,
+        timeout=60,
         output_type=pytesseract.Output.DICT,
     )
     grouped = {}
@@ -306,44 +325,80 @@ def _as_pdf(item):
         raise WorkerError(f"'{name}' could not be turned into a page", "bad_input") from exc
 
 
-def _read_document(item, options, languages, out_dir, share):
+def _ranges(numbers):
+    """Contiguous page ranges, directly reusable as the next page selection."""
+    groups = []
+    for n in numbers:
+        if groups and groups[-1][1] == n - 1:
+            groups[-1][1] = n
+        else:
+            groups.append([n, n])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in groups)
+
+
+def _recognize(page, languages, tally, save_text, scores):
+    picture, dpi = _picture(page)
+    try:
+        turn = _which_way_up(picture)
+        upright = picture.rotate(-turn, expand=True) if turn else picture
+        lines = _lines(upright, languages)
+    except (RuntimeError, OSError):
+        # Tesseract can time out or fail on a single page. Leave that page
+        # intact, flag the exact retry location and continue independently.
+        return "failed"
+    tally["read"] += 1
+    if not lines:
+        return "empty"
+    written = _write(page, lines, turn, picture, dpi)
+    if turn:
+        tally["turned"] += 1
+    words = sum(line["words"] for line in lines)
+    weighted = sum(line["confidence"] * line["words"] for line in lines)
+    tally["words"] += words
+    tally["weighted"] += weighted
+    if save_text:
+        tally["text"].extend(line["text"] for line in lines)
+    if written != len(lines) or not page.get_text().strip():
+        return "failed"
+    score = round(weighted / words, 1)
+    scores[page.number + 1] = score
+    return "weak" if score < 70 else "recognized"
+
+
+def _read_document(item, options, languages, out_dir, share, deadline):
     name = os.path.basename(str(item.get("name") or "document"))
     doc = _as_pdf(item)
     try:
         skip_written = options.get("skipPagesWithText", True)
-        pages = min(doc.page_count, MAX_PAGES)
-        tally = {
-            "pages": doc.page_count,
-            "read": 0,
-            "skipped": 0,
-            "turned": 0,
-            "words": 0,
-            "lines": 0,
-            "confidence": [],
-            "text": [],
-        }
+        pages = doc.page_count
+        selected = set(parse_pages(options.get("pages"), pages))
+        if not selected:
+            raise WorkerError("that page range selects no pages", "bad_pages")
+        outcomes = {key: [] for key in OUTCOMES}
+        scores = {}
+        tally = {"pages": pages, "read": 0, "skipped": 0, "turned": 0, "words": 0, "weighted": 0, "text": []}
+        attempts = 0
         for number in range(pages):
-            progress(
-                int(share[0] + (number / max(pages, 1)) * share[1]),
-                f"{name} — {number + 1}/{pages}",
-            )
-            page = doc[number]
-            if skip_written and _already_written(page):
+            if number not in selected:
+                status = "excluded"
+            elif monotonic() >= deadline:
+                status = "deferred"
+            elif skip_written and _already_written(doc[number]):
+                status = "existing"
                 tally["skipped"] += 1
-                continue
-            picture, dpi = _picture(page)
-            turn = _which_way_up(picture)
-            upright = picture.rotate(-turn, expand=True) if turn else picture
-            lines = _lines(upright, languages)
-            tally["lines"] += _write(page, lines, turn, picture, dpi)
-            tally["read"] += 1
-            if turn:
-                tally["turned"] += 1
-            for line in lines:
-                tally["words"] += line["words"]
-                tally["confidence"].append(line["confidence"] * line["words"])
-                tally["text"].append(line["text"])
-
+            elif attempts >= MAX_RECOGNITIONS:
+                status = "deferred"
+            else:
+                if attempts and attempts % WINDOW == 0:
+                    fitz.TOOLS.store_shrink(100)
+                progress(int(share[0] + (number / pages) * share[1]), f"{name} — {number + 1}/{pages}")
+                attempts += 1
+                status = _recognize(doc[number], languages, tally, options.get("saveText"), scores)
+            outcomes[status].append(number + 1)
+        coverage = {
+            "pages": pages, "confidence": scores,
+            "ranges": {key: _ranges(values) for key, values in outcomes.items() if values},
+        }
         wanted = str(options.get("outputName") or "").strip()
         # One name cannot serve a batch, so it is honoured only for a single file.
         target = force_suffix(
@@ -359,7 +414,7 @@ def _read_document(item, options, languages, out_dir, share):
             with open(side, "w", encoding="utf-8") as handle:
                 handle.write("\n".join(tally["text"]) + "\n")
             made.append(describe(side))
-        return tally, made
+        return tally, made, coverage
     finally:
         doc.close()
 
@@ -376,21 +431,19 @@ def handle(payload):
     _check(languages)
 
     files = []
-    totals = {"pages": 0, "read": 0, "skipped": 0, "turned": 0, "words": 0, "lines": 0}
-    weighted = 0.0
-    capped = []
+    totals = {"pages": 0, "read": 0, "skipped": 0, "turned": 0, "words": 0, "weighted": 0}
+    deadline = monotonic() + SOFT_LIMIT_SECONDS
+    documents = []
     for at, item in enumerate(items):
         share = (at / len(items) * 95, 95 / len(items))
-        tally, made = _read_document(item, options, languages, out_dir, share)
+        tally, made, coverage = _read_document(item, options, languages, out_dir, share, deadline)
         files.extend(made)
+        documents.append(coverage)
         for key in totals:
             totals[key] += tally[key]
-        weighted += sum(tally["confidence"])
-        if tally["pages"] > MAX_PAGES:
-            capped.append((os.path.basename(str(item.get("name") or "document")), tally["pages"]))
 
     progress(100, "done")
-    confidence = (weighted / totals["words"]) if totals["words"] else 0.0
+    confidence = (totals["weighted"] / totals["words"]) if totals["words"] else 0.0
     rows = [
         [_t("Pages", "頁數"), str(totals["pages"])],
         [_t("Pages read", "已辨識頁數"), str(totals["read"])],
@@ -412,7 +465,7 @@ def handle(payload):
 
     sections = [_pairs("Result", "結果", rows)]
 
-    if not totals["words"]:
+    if not totals["words"] and totals["read"]:
         sections.append(
             _note(
                 "No text was found",
@@ -450,21 +503,34 @@ def handle(payload):
             )
         )
 
-    if capped:
-        listed = "; ".join(f"{name} ({pages})" for name, pages in capped)
-        sections.append(
-            _note(
-                "Only the first pages were read",
-                "僅辨識前面的頁面",
-                f"Reading is slow, so it stops at {MAX_PAGES} pages: {listed}. "
-                "The rest of each document is in the file, unread. Split it first "
-                "to read further.",
-                f"辨識耗時，因此僅處理前 {MAX_PAGES} 頁：{listed}。其餘頁面仍在檔案中，"
-                "但未經辨識。可先分割文件再逐段辨識。",
-            )
-        )
-
-    return {"files": files, "report": {"sections": sections}}
+    review, readable, confidence_rows = [], [], []
+    for number, document in enumerate(documents, 1):
+        for key, pages in document["ranges"].items():
+            group = readable if key in ("existing", "recognized") else review
+            group.append([number, _t(*OUTCOMES[key]), pages])
+        for page, value in document["confidence"].items():
+            if len(confidence_rows) < 500:
+                confidence_rows.append([number, page, f"{value:g}%"])
+    headings = [_t("File #", "檔案序號"), _t("Result", "結果"), _t("Pages", "頁碼")]
+    if review:
+        sections.insert(0, {"title": _t("Pages to review", "待複核頁面"),
+                            "type": "table", "columns": headings, "rows": review})
+        sections.insert(1, _note(
+            "Retry selected pages", "重試指定頁面",
+            "Check the listed pages. For a new reading, open the original in OCR and copy the page range into Pages. "
+            "To continue unfinished pages, use this output and leave the skip option on.",
+            "請核對清單中的頁面。重新辨識時請開啟原稿，將頁碼複製到辨識範圍。若要接續未完成頁面，請使用成品並保留略過已有文字的設定。",
+        ))
+    if readable:
+        sections.append({"title": _t("Text coverage", "文字覆蓋範圍"),
+                         "type": "table", "columns": headings, "rows": readable})
+    if confidence_rows:
+        sections.append({
+            "title": _t("Confidence by page (first 500 readings)", "逐頁辨識信心（前 500 筆）"),
+            "type": "table", "columns": [_t("File #", "檔案序號"), _t("Page", "頁碼"), _t("Confidence", "信心")],
+            "rows": confidence_rows,
+        })
+    return {"files": files, "report": {"sections": sections, "ocr": documents}}
 
 
 if __name__ == "__main__":
