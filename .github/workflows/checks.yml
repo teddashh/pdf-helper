@@ -39,6 +39,10 @@ jobs:
       - run: node scripts/check-drafts.js
       - run: node scripts/check-workflow.js
       - run: node scripts/check-scan.js
+      - run: node scripts/check-packet.js
+      - run: node scripts/check-markup.js
+      - run: node scripts/check-repair.js
+      - run: node scripts/check-forms.js
       - run: node scripts/check-recovery.js
       - run: node scripts/check-restart.js
       - run: npm run site:check

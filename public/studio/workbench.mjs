@@ -1,3 +1,4 @@
+import {mountCommands} from "./commands.mjs";
 import {editPage} from "./ink.mjs";
 import {mountPacket} from "./packet.mjs";
 import {mountWorkflow} from "./workflow.mjs";
@@ -419,6 +420,11 @@ async function mount() {
   }
   new MutationObserver(localize).observe(document.documentElement,{attributes:true, attributeFilter:["lang"]});
   localize();
+  mountCommands(root,ui,i=>{
+    if(busy || !plan.pages[i]) return;
+    choose(i,false,false);
+    grid.children[i]?.querySelector("button").focus();
+  });
 
   function edit(action) {
     if (busy) return;

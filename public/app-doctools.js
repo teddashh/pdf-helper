@@ -417,8 +417,9 @@
       incoming.splice(1);
       notices.push(t("dt.oneFileOnly"));
     }
-    for (const file of incoming) {
-      $("msg").textContent = uploadId ? t("dt.nextLoading") : t("dt.uploading", { name: file.name });
+    for (const [i,file] of incoming.entries()) {
+      const count = incoming.length > 1 ? (i + 1) + " / " + incoming.length + " · " : "";
+      $("msg").textContent = uploadId ? t("dt.nextLoading") : count + t("dt.uploading", { name: file.name });
       try {
         let body;
         if (uploadId) {

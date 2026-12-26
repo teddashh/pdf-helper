@@ -23,6 +23,11 @@ async function run(){
       page.on("dialog",d=>d.accept());
       await page.goto(process.env.STUDIO_URL||"http://127.0.0.1:"+addr.port+"/apps/pdf");
       await page.waitForSelector(".sheet canvas[data-painted]");
+      await page.keyboard.press("Control+k");
+      await page.fill("#ps-menu input","2");
+      await page.press("#ps-menu input","Enter");
+      assert(await page.locator("#ps-grid .sheet").nth(1).locator("button").getAttribute("aria-pressed")==="true");
+      await page.click("#ps-grid .sheet:first-child button");
       await page.click("#ps-copy");
       await page.click("#ps-ink");
       const canvas=await page.waitForSelector("#ink-draw[data-ready]");
