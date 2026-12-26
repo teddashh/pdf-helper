@@ -1,3 +1,4 @@
+import {editPage} from "./ink.mjs";
 import {mountPacket} from "./packet.mjs";
 import {mountWorkflow} from "./workflow.mjs";
 import {mountDrafts} from "./drafts.mjs";
@@ -20,6 +21,7 @@ const get = id => /** @type {HTMLButtonElement} */ (document.getElementById("ps-
 const ui = (en, zh) => document.documentElement.lang.startsWith("zh") ? zh : en;
 const api = "/api/apps/doctools";
 const icons = {
+  ink:"M4 16 16 4l4 4L8 20H4zM13 7l4 4M12 20h9",
   add:"M12 4v16M4 12h16", check:"M4 12l5 5L20 6", prev:"M20 12H4m7-7-7 7 7 7",
   next:"M4 12h16m-7-7 7 7-7 7", turn:"M19 5v6h-6M19 11a8 8 0 1 0 0 5",
   undo:"M9 4 3 10l6 6M3 10h10a7 7 0 0 1 7 7v2",
@@ -223,7 +225,7 @@ async function mount() {
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
     for (const id of ["reset","all","select","scope","layout","search","audit","find"]) get(id).disabled = busy || !n;
     const title = count === 1 ? plan.pages[s[0]].chapter || "" : "";
-    chapter.disabled = get("mark").disabled = busy || count !== 1;
+    get("ink").disabled = chapter.disabled = get("mark").disabled = busy || count !== 1;
     get("unmark").disabled = chapter.disabled || !title;
     get("index").inert = busy;
     chapter.value = title;
@@ -723,6 +725,15 @@ async function mount() {
       }
     }
   }
+  get("ink").onclick = () => {
+    const at=plan.selection[0],page=plan.pages[at];
+    editPage(root,sources,page,at+1,ui,marks=>{
+      if(plan.pages[at]!==page) throw new Error("changed");
+      plan.markup(at,marks);
+      dirty=true;
+      render();
+    }).catch(explain);
+  };
   get("preview").onclick = () => inspect(plan.selection[0]);
   get("back").onclick = () => inspect(position-1,proofPairs,printSpec);
   get("forward").onclick = () => inspect(position+1,proofPairs,printSpec);
@@ -739,6 +750,7 @@ async function mount() {
     if (e.key === "ArrowRight") get("forward").click();
   };
   root.onkeydown = e => {
+    if (root.querySelector("dialog[open]")) return;
     if (workflow?.dialog.open || packet.open || view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === "z") {
