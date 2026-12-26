@@ -325,3 +325,31 @@ test("writes every finding in Chinese as well", async () => {
     assert.match(zh(row[2]), /[一-鿿]/, `no Chinese in: ${zh(row[2])}`);
   }
 });
+
+test("preflight checks the PDF text layer independently of metadata and reports only locations", async () => {
+  const spec=named("pdf");
+  await probe({op:"make_lines",font:"china-t",path:spec.path,
+    pages:[["Invoice"],["證號A123456789先生"],["A123456789Z"],["0912345678"]]});
+  const reviewed=await check([spec]);
+  const details=about(reviewed,spec.name);
+  assert.match(details,/National ID.*page[s]? 2/);
+  assert.match(details,/Mobile number.*page[s]? 4/);
+  assert.doesNotMatch(JSON.stringify(reviewed.report),/A123456789|0912345678/);
+  assert.notEqual(checklist(reviewed)[0][4],"OK");
+});
+
+test("one searchable page does not excuse a scan without a text layer", async () => {
+  const spec=named("pdf");
+  await probe({op:"make_page_scan",path:spec.path,textPages:[["Existing text"]]});
+  const result=await check([spec]);
+  assert.match(about(result,spec.name),/OCR.*page[s]? 1/);
+  assert.ok(!has(result.report,"Nothing to fix"));
+  assert.notEqual(checklist(result)[0][4],"OK");
+});
+
+test("a clear report describes coverage without authorising release", async () => {
+  const result=await check([await paper(["a4"])]);
+  const note=section(result.report,"Nothing to fix");
+  assert.doesNotMatch(cell(note.text),/ready to send/);
+  assert.match(zh(note.text),/人工/);
+});
