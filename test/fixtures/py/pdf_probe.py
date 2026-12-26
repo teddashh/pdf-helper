@@ -346,7 +346,7 @@ def handle(payload):
                     (payload.get("x", 60), y),
                     line,
                     fontsize=payload.get("size", 13),
-                    fontname="helv",
+                    fontname=payload.get("font", "helv"),
                 )
                 y += 26
             page.set_rotation(int(payload.get("rotation", 0)) % 360)
