@@ -148,3 +148,85 @@ test("the output name says whether the answers were locked", async () => {
   const named = await fill({ values: ["name = Alex"], outputName: "submission.docx" });
   assert.equal(named.result.files[0].name, "submission.pdf");
 });
+
+function batch(data, options = {}, kind = "csv") {
+  const out = outDir("batch");
+  const file = { path: path.join(out, "data.bin"), name: "data." + kind, kind };
+  fs.writeFileSync(file.path, data);
+  return form({ op:"fill",inputs:[file,FORM],outDir:out,options });
+}
+
+test("CSV imports discover the mapping, check every record and preview one PDF by default", async () => {
+  const {files, report} = await batch("\uFEFF姓名,company,agreed\r\n王小明,0012,yes\r\nAlex,B,bad\r\n", { mapping: ["name=姓名"] });
+  assert.equal(files.length,1);
+  assert.match(files[0].name,/preview-001.pdf/);
+  const read=await probe({op:"form_fields",path:files[0].path});
+  assert.equal(read.fields.find(f=>f.name==="company").value,"0012");
+  assert.equal(read.fields.find(f=>f.name==="name").value,"王小明");
+  assert.equal(section(report,"Field mapping").rows[0][1],"姓名");
+  assert.equal(section(report,"Records").rows.length,2);
+  assert.match(section(report,"Records").rows[1][1].en,/agreed/);
+  assert.doesNotMatch(JSON.stringify(report),/王小明|Alex|0012/);
+});
+
+test("bulk JSON opens the same blank template for each row, ZIP entries never share answers", async () => {
+  const rows=JSON.stringify([{name:"A, Jane",company:"First",agreed:true},{name:"王小明",company:"",agreed:false}]);
+  const {files}=await batch(rows,{batch:"zip",outputName:"patients.pdf"},"json");
+  assert.equal(files.length,1);
+  assert.equal(files[0].name,"patients.zip");
+  const {resolvePython}=require("../lib/doctools/python");
+  const raw=require("node:child_process").execFileSync(resolvePython(),["-c",`
+import json,sys,zipfile,pymupdf as pdf
+with zipfile.ZipFile(sys.argv[1]) as z:
+    assert z.testzip() is None and z.namelist()==["form-001.pdf","form-002.pdf"]
+    rows=[]
+    for n in z.namelist():
+        with pdf.open(stream=z.read(n),filetype='pdf') as doc:
+            rows.append({w.field_name:w.field_value for w in doc[0].widgets()})
+    print(json.dumps(rows))
+`,files[0].path]);
+  const [first,second]=JSON.parse(raw);
+  assert.equal(first.name,"A, Jane");
+  assert.equal(first.company,"First");
+  assert.equal(second.name,"王小明");
+  assert.ok(!second.company);
+  assert.equal(second.agreed,"Off");
+});
+
+test("batch ZIP fails closed on invalid rows and does not publish a partial archive",async ()=>{
+  const {files,report}=await batch("name,dept\nA,Sales\nB,mistake\nC\n",{batch:"zip"});
+  assert.deepEqual(files,[]);
+  assert.equal(section(report,"Records").rows.length,3);
+  assert.match(section(report,"Records").rows[1][1].en,/dept/);
+  assert.match(section(report,"Records").rows[2][1].en,/column/);
+});
+
+test("unmapped headers trigger field discovery, duplicate columns and nested objects are refused",async ()=>{
+  const r=await batch("Person\nAlex\n");
+  assert.deepEqual(r.files,[]);
+  assert.equal(section(r.report,"Field mapping").rows.length,4);
+  await assert.rejects(batch("name,name\nA,B\n"),/duplicate/);
+  await assert.rejects(batch('[{"name":"A","name":"B"}]',{},"json"),/duplicate/);
+  await assert.rejects(batch('[{"name":{"id":"X"}}]',{},"json"),/scalar/);
+  await assert.rejects(batch("name\nA\n",{mapping:["name=missing"]}),/mapping/);
+  await assert.rejects(batch("name\n"+"A\n".repeat(251)),/250/);
+});
+
+test("CSV quotes, empty optional values and explicit row previews survive flattening",async ()=>{
+  const {files}=await batch('name,company\r\nFirst,A\r\n"Wang, Ja",\r\n',{previewRow:2,flatten:true});
+  const read=await probe({op:"form_fields",path:files[0].path});
+  assert.equal(read.isForm,false);
+  assert.match(read.text,/Wang, Ja/);
+  assert.doesNotMatch(read.text,/First/);
+});
+
+test("a template must not silently reuse a previous person's answer in another record",async ()=>{
+  const {result}=await fill({values:["company=private answer"]});
+  const out=outDir("existing");
+  const file={path:path.join(out,"data.csv"),kind:"csv"};
+  fs.writeFileSync(file.path,"name\nAlex\n");
+  const checked=await form({op:"fill",outDir:out,inputs:[{...result.files[0],kind:"pdf"},file],options:{batch:"zip"}});
+  assert.deepEqual(checked.files,[]);
+  assert.match(section(checked.report,"Records").rows[0][1].en,/company/);
+  assert.doesNotMatch(JSON.stringify(checked.report),/private answer/);
+});
