@@ -8,9 +8,13 @@ so nothing about the original can shift.
 import math
 import os
 import re
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pdf_flatten
+import pdf_hidden_images
 import pymupdf as fitz
 from _pdfutil import (
     describe,
@@ -168,6 +172,10 @@ def op_watermark(payload, out_dir):
     font = font_for(text)
 
     files = []
+    flatten = options.get("flatten", False)
+    if not isinstance(flatten, bool):
+        raise WorkerError("invalid flatten option", "bad_options")
+    hidden = 0
     stamped = 0
     items = _items(payload)
     for position, item in enumerate(items):
@@ -179,7 +187,14 @@ def op_watermark(payload, out_dir):
                 _stamp_page(doc[index], text, font, options)
                 stamped += 1
             path = unique_out_path(out_dir, _output_name(options, items, item, "watermark"))
-            doc.save(path, **SAVE)
+            if flatten:
+                with tempfile.TemporaryDirectory(dir=out_dir) as scratch:
+                    source = Path(scratch) / "stamped.pdf"
+                    doc.save(source, **SAVE)
+                    pdf_flatten.flatten(source, Path(path), options.get("dpi", 200))
+            else:
+                hidden += len(pdf_hidden_images.find(doc))
+                doc.save(path, **SAVE)
             files.append(describe(path))
         finally:
             doc.close()
@@ -194,6 +209,8 @@ def op_watermark(payload, out_dir):
                     [
                         [_t("Files stamped", "處理檔案數"), str(len(files))],
                         [_t("Pages stamped", "已加浮水印頁數"), str(stamped)],
+                        *([[_t("Check hidden images before sharing", "分享前請檢查未顯示圖片"), str(hidden)]]
+                          if hidden else []),
                     ],
                 )
             ]

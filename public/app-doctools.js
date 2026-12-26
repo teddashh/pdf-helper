@@ -489,6 +489,9 @@
   // point at inside the text, as the comparisons do — a list of pieces each
   // marked as added, removed, or neither.
   function cell(value) {
+    if (typeof value?.thumbnail==="string" && /^data:image\/png;base64,[a-zA-Z0-9+/=]{1,65536}$/.test(value.thumbnail)) {
+      return `<img width="96" loading="lazy" alt="" src="${value.thumbnail}">`;
+    }
     if (Array.isArray(value)) {
       return value
         .map((piece) => {

@@ -1,0 +1,30 @@
+"use strict";
+const test=require("node:test"), assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),os=require("node:os");
+const {runWorker}=require("../lib/doctools/python");
+const work=fs.mkdtempSync(path.join(os.tmpdir(),"audit-images-"));
+test.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+const probe=(op,file)=>runWorker("pdf_probe.py",{op,path:file.path},{pyDir:path.join(__dirname,"fixtures/py")});
+const input={path:path.join(work,"source.pdf"),name:"source.pdf",kind:"pdf"};
+const call=(script,op,options={},inputs=[input])=>runWorker(script+".py",{op,inputs,options,outDir:fs.mkdtempSync(path.join(work,"case"))});
+test.before(()=>probe("hidden_picture",input));
+test("off-sheet pictures are flagged on export and removed only on request",async()=>{
+ const scan=await call("pdf_security","hidden-scan");
+ assert(!scan.files?.length);
+ assert.match(JSON.stringify(scan.report),/Outside page/);
+ const extracted=await call("pdf_extract","images",{minSide:0});
+ assert(extracted.files.some(f=>f.name.includes("_hidden.")));
+ const clean=await call("pdf_security","hidden-scan",{removeImages:true});
+ assert.equal(clean.files.length,1);
+ const again=await call("pdf_security","hidden-scan",{},clean.files);
+ assert.doesNotMatch(JSON.stringify(again.report),/Outside page/);
+ assert.match((await probe("dump",clean.files[0])).pages[0].text,/Visible/);
+});
+test("watermark warns about hidden images and can bake a whole document into one image per page",async()=>{
+ const normal=await call("pdf_layout","watermark",{text:"COPY"});
+ assert.match(JSON.stringify(normal.report),/hidden image/i);
+ const flat=await call("pdf_layout","watermark",{text:"COPY",flatten:true,dpi:120});
+ assert.equal((await probe("dump",flat.files[0])).pages[0].text.trim(),"");
+ assert.equal((await call("pdf_extract","images",{minSide:0},flat.files)).files.length,1);
+ assert.match((await probe("dump",input)).pages[0].text,/Visible/);
+});

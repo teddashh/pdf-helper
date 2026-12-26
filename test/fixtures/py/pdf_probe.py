@@ -54,6 +54,15 @@ def einvoice_items(detail):
 
 def handle(payload):
     op = payload["op"]
+    if op == "hidden_picture":
+        with fitz.open() as doc:
+            page = doc.new_page()
+            page.insert_text((70, 72), "Visible")
+            pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 100, 100), False)
+            pix.clear_with(145)
+            page.insert_image(fitz.Rect(600, 0, 700, 100), pixmap=pix)
+            doc.save(payload["path"])
+        return {}
     if op == "nav_sample":
         with fitz.open() as doc:
             for _ in range(3):
