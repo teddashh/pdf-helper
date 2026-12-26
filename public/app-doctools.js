@@ -45,6 +45,8 @@
   let catalogue = { categories: [], tools: [] };
   let current = null; // the open tool
   let staged = []; // uploads for the open tool: { id, name, bytes }
+  const repairFiles = new WeakMap();
+  let repairController;
   const reportOpen = new Map(); // job id -> whether the user expanded its report
 
   // ---- option form -------------------------------------------------------
@@ -191,6 +193,7 @@
   }
 
   function renderOptions() {
+    repairController?.abort();
     const schema = optionSchema();
     if (!schema.length) {
       $("options").innerHTML = "";
@@ -201,6 +204,23 @@
       .filter((o) => visible(o, values))
       .map((option) => fieldHtml(option, values))
       .join("");
+    const corners = $("opt-corners");
+    if (current.id === "scan-repair" && corners instanceof HTMLInputElement && staged.length) {
+      const file = repairFiles.get(staged[0]);
+      repairController = new AbortController();
+      const { signal } = repairController;
+      const source = "/studio/repair.mjs";
+      import(source).then(module=>module.preview(file,staged[0]?.kind,corners,lang()==="zh",signal)).catch(()=>{
+        if (signal.aborted) return;
+        repairController.abort();
+        const fallback = corners.nextElementSibling || document.createElement("p");
+        fallback.className = "hint";
+        fallback.textContent = lang()==="zh"
+          ? "無法在此預覽。請輸入百分比座標或重新選擇本機檔案。"
+          : "Preview unavailable. Enter percentages or select a local file.";
+        corners.after(fallback);
+      });
+    }
     // Re-render on change so showIf fields appear and disappear as chosen.
     for (const el of $("options").querySelectorAll("select, input[type=checkbox]")) {
       el.addEventListener("change", () => {
@@ -306,6 +326,7 @@
       id = "invalid-bookmark";
     }
     current = catalogue.tools.find((x) => x.id === id && x.ready) || null;
+    repairController?.abort();
     uploads.reset();
     staged = [];
     // Defaults for the new tool must not be inferred from fields left in the
@@ -422,6 +443,11 @@
         }
         if (!current.multiple) {
           if (staged.length) notices.push(t("dt.replaced", { name: body.name }));
+          if (current.id === "scan-repair" && file) {
+            repairFiles.set(body,file);
+            const corners = $("opt-corners");
+            if (corners instanceof HTMLInputElement) corners.value = "";
+          }
           staged = [body];
         } else {
           staged.push(body);

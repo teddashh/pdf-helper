@@ -32,6 +32,21 @@
         border-color: rgba(196,49,75,.5); background: rgba(196,49,75,.09); color: #93233a
       }
 
+      .repair-sheet {
+        position: relative; max-width: calc(100% - 40px); margin: 26px auto;
+        background: white; box-shadow: 0 2px 12px #0002; outline: 1px solid #8885
+      }
+      .repair-sheet canvas { display: block; width: 100%; height: auto }
+      .repair-region { position: absolute; inset: 0; background: rgba(62,166,160,.17); pointer-events: none }
+      .repair-corner {
+        position: absolute; width: 36px; height: 36px; padding: 0; transform: translate(-50%,-50%);
+        border-radius: 50%; border: 2px solid #fff; background: #494b91; color: #fff;
+        box-shadow: 0 1px 5px #0007; touch-action: none; font-weight: 600; cursor: grab
+      }
+      .repair-corner:focus-visible { outline: 3px solid #237b4b; outline-offset: 2px }
+      .repair-corner:active { cursor: grabbing }
+      .repair-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px }
+
       /* Jobs */
       .dt-job {
         display: flex; align-items: flex-start; gap: 12px; padding: 9px 12px;
