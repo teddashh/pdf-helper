@@ -20,6 +20,8 @@ import pymupdf as fitz
 from _office import convert, installed
 from _pdfutil import hidden_text_spans, open_pdf
 from _worker import WorkerError, progress, run
+from deident import RULES, _chosen, _scan
+from pdf_security import _launch_actions
 
 # Paper, as a PDF measures it, with the two sides sorted so a landscape page
 # counts as the same paper as a portrait one -- turning a page sideways is a
@@ -64,6 +66,12 @@ def _t(en, zh):
 
 OK = _t("OK", "通過")
 NA = _t("—", "—")
+
+def _detail(value):
+    """A report may outlive the input. Never echo a matched value in a detail."""
+    text = str(value)
+    return "•••" if _scan(text, RULES) else text
+
 
 CHECK_NAMES = {
     "size": _t("Page size", "頁面尺寸"),
@@ -200,7 +208,7 @@ def _pdf_fields(sheet, doc):
             if widget.field_type in (fitz.PDF_WIDGET_TYPE_CHECKBOX, fitz.PDF_WIDGET_TYPE_RADIOBUTTON):
                 continue
             if not str(widget.field_value or "").strip():
-                blank.append(f"{widget.field_name} (page {page.number + 1})")
+                blank.append(f"{_detail(widget.field_name)} (page {page.number + 1})")
     if not blank:
         sheet.passed("fields")
         return
@@ -211,34 +219,75 @@ def _pdf_fields(sheet, doc):
     )
 
 
-def _pdf_leftovers(sheet, doc):
+def _pdf_leftovers(sheet, doc, rules):
     found = []
     meta = doc.metadata or {}
     named = [key for key in TELLING if str(meta.get(key) or "").strip()]
     if named:
         found.append(_t(
             "document properties still set ("
-            + ", ".join(f"{key}={meta[key]}" for key in named)
+            + ", ".join(f"{key}={_detail(meta[key])}" for key in named)
             + ")",
             "文件內容資訊未清除（"
-            + "、".join(f"{TELLING[key]}={meta[key]}" for key in named)
+            + "、".join(f"{TELLING[key]}={_detail(meta[key])}" for key in named)
             + "）",
         ))
 
-    annots = sum(1 for page in doc for _ in page.annots())
+    # A text check cannot clear image-only pages, even when other pages are searchable.
+    empty = []
+    flagged = {}
+    annots = hidden = links = launches = 0
+    for page in doc:
+        annots += sum(1 for _ in page.annots())
+        hidden += len(hidden_text_spans(page))
+        # A Launch action can also be nested behind a URI or a remote document link.
+        # Retain counts only. A target may contain a local path or a signed URL.
+        for link in page.get_links():
+            xref = link.get("xref")
+            actions = _launch_actions(doc, xref) if xref else []
+            launches += len(actions) or int(link.get("kind") == fitz.LINK_LAUNCH)
+            links += link.get("kind") in (fitz.LINK_URI, fitz.LINK_GOTOR)
+        text = page.get_text()
+        if not text.strip():
+            empty.append(page.number + 1)
+            continue
+        matches = {rule[0] for _, _, _, rule in _scan(text, rules)}
+        for key in matches:
+            flagged.setdefault(key, []).append(page.number + 1)
+    for key, en, zh, *_ in rules:
+        if key in flagged:
+            pages = _runs(flagged[key])
+            found.append(_t(f"Possible {en} on pages {pages}", f"第 {pages} 頁可能包含{zh}"))
+    if len(empty) == len(doc):
+        found.append(_t(
+            "No extractable text. Check whether it is a scan and run OCR before sharing.",
+            "整份文件皆無可讀文字。請核對掃描影像並先執行文字辨識。",
+        ))
+    elif empty:
+        pages = _runs(empty)
+        found.append(_t(f"No text layer. Review or OCR pages {pages}", f"第 {pages} 頁沒有文字層，請人工確認或執行文字辨識。"))
+
     if annots:
         found.append(_t(f"{annots} annotation(s) or comment(s)", f"{annots} 個註解或標註"))
 
     embedded = doc.embfile_count()
     if embedded:
-        names = ", ".join(doc.embfile_info(i).get("filename") or "?" for i in range(embedded))
+        names = ", ".join(_detail(doc.embfile_info(i).get("filename") or "?") for i in range(embedded))
         found.append(_t(f"{embedded} embedded file(s): {names}", f"{embedded} 個內嵌檔案：{names}"))
 
-    hidden = sum(len(hidden_text_spans(page)) for page in doc)
     if hidden:
         found.append(_t(f"{hidden} run(s) of invisible text", f"{hidden} 段看不見的文字"))
 
-    if doc.xref_get_key(doc.pdf_catalog(), "OpenAction")[0] != "null":
+    if launches:
+        found.append(_t(f"{launches} launch action(s)", f"{launches} 個啟動動作"))
+    if links:
+        found.append(_t(f"{links} external link(s)", f"{links} 個外部連結"))
+    catalog = doc.pdf_catalog()
+    if doc.xref_get_key(catalog, "Metadata")[0] != "null":
+        found.append(_t("check embedded XMP metadata", "請檢查內嵌的 XMP 中繼資料"))
+    if any(doc.xref_get_key(catalog, key)[0] != "null" for key in ("AA", "Names/JavaScript")):
+        found.append(_t("document actions or scripts", "文件動作或腳本"))
+    if doc.xref_get_key(catalog, "OpenAction")[0] != "null":
         found.append(_t("an action that runs when the file opens", "開啟檔案時會執行的動作"))
 
     _record(sheet, found)
@@ -255,23 +304,13 @@ def _record(sheet, found):
     )
 
 
-def _check_pdf(sheet, item, expected):
+def _check_pdf(sheet, item, expected, rules):
     doc = open_pdf(item.get("path"), item.get("password"))
     try:
         expected = _pdf_sizes(sheet, doc, expected)
         _pdf_fonts(sheet, doc)
         _pdf_fields(sheet, doc)
-        _pdf_leftovers(sheet, doc)
-        if not any(page.get_text().strip() for page in doc):
-            sheet.problems.append([
-                sheet.name,
-                _t("Text", "文字圖層"),
-                _t(
-                    "there is no text in this file at all -- it is a scan, so it "
-                    "cannot be searched or copied from. Run it through OCR first.",
-                    "此檔完全沒有文字內容，屬掃描影像，無法搜尋或複製，請先做文字辨識（OCR）。",
-                ),
-            ])
+        _pdf_leftovers(sheet, doc, rules)
         return expected
     finally:
         doc.close()
@@ -400,6 +439,7 @@ def op_check(payload, out_dir):
         raise WorkerError("no input files", "no_input")
     options = payload.get("options") or {}
 
+    rules = _chosen(options)
     wanted = str(options.get("pageSize") or "same").lower()
     expected = None
     for sides, name in PAPER.items():
@@ -411,14 +451,14 @@ def op_check(payload, out_dir):
     sheets = []
     unchecked = []
     for count, item in enumerate(items):
-        name = os.path.basename(str(item.get("name") or "the file"))
+        name = _detail(os.path.basename(str(item.get("name") or "the file")))
         progress(int(count / len(items) * 95), name)
         sheet = Sheet(name)
         sheets.append(sheet)
         kind = _kind(item)
         try:
             if kind == "pdf":
-                found = _check_pdf(sheet, item, expected)
+                found = _check_pdf(sheet, item, expected, rules)
                 if not fixed and wanted == "same":
                     expected = found
             elif kind in OFFICE_ZIP:
@@ -486,6 +526,16 @@ def op_check(payload, out_dir):
             "rows": [[sheet.name] + [sheet.cells[check] for check in CHECKS] for sheet in sheets],
         },
     ]
+    if any(_kind(item) == "pdf" for item in items):
+        sections.append({
+            "type": "note", "title": _t("PDF review scope", "PDF 檢查範圍"),
+            "text": _t(
+                "Checked PDF text for " + ", ".join(rule[1] for rule in rules) + ". Inspect pictures, form values, "
+                "attachments and other formats separately. Pattern matching can miss data.",
+                "PDF 文字層已檢查" + "、".join(rule[2] for rule in rules) + "。自動偵測可能漏判，"
+                "請另行確認影像、表單內容、附件及其他格式。",
+            ),
+        })
     if problems:
         sections.append({
             "title": _t("What to fix", "待處理項目"),
@@ -498,9 +548,8 @@ def op_check(payload, out_dir):
             "title": _t("Nothing to fix", "無待處理項目"),
             "type": "note",
             "text": _t(
-                "Every file is the same paper, carries its own fonts, has no empty "
-                "fields and has nothing left over. The bundle is ready to send.",
-                "所有檔案尺寸一致、字型均已嵌入、無空白欄位、亦無殘留資料，可以送件。",
+                "No findings in the checks performed. Review the final files manually before sharing.",
+                "本次檢查範圍內未發現異常。送件前仍需人工複核成品。",
             ),
         })
     if unchecked and "writer" not in modules:
@@ -516,7 +565,7 @@ def op_check(payload, out_dir):
             ),
         })
 
-    return {"report": {"sections": sections}}
+    return {"report": {"sections": sections, "issues": len(problems)}}
 
 
 OPS = {"check": op_check}
