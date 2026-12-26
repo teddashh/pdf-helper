@@ -1,6 +1,6 @@
 import {collectResults} from "./archive.mjs";
 import {maxBytes,openSource,drawPage,abortable} from "./engine.mjs";
-import {runPipeline,validatePipeline,pipelineFields,pipelineTools} from "./pipeline.mjs";
+import {runPipeline,validatePipeline,pipelineChoices,pipelineFields,pipelineTools} from "./pipeline.mjs";
 import {browserCatalogue,runBrowserPipeline} from "./browser-pipeline.mjs";
 
 const get = id=>/** @type {HTMLButtonElement} */(document.getElementById("wf-"+id));
@@ -34,7 +34,7 @@ function setting(field,options,label) {
   if (type==="select") {
     const select = document.createElement("select");
     select.className = "input";
-    for (const choice of choices) select.add(new Option(label(choice),choice.value));
+    for (const choice of pipelineChoices(field)) select.add(new Option(label(choice),choice.value));
     select.value = value;
     select.onchange = ()=>{ options[key] = select.value; };
     row.append(select);
@@ -62,6 +62,7 @@ function setting(field,options,label) {
 }
 
 function warning({report,tool}) {
+  if (tool==="scan-repair") return true;
   if (tool==="submission-check") return report?.issues!==0;
   if (tool==="deident") {
     const scan = report?.privacy;
@@ -77,6 +78,7 @@ function quality(details,ui) {
   const panel = document.createElement("details");
   panel.className = "wf-quality";
   const caption = {
+    "scan-repair":ui("Scan repair","掃描修復"),
     "pdf-ocr":ui("OCR coverage","辨識覆蓋範圍"),
     "deident":ui("Redaction check","塗銷複核"),
     "submission-check":ui("Pre-submission check · PDF unchanged","送件前檢核 · 未變更檔案")
@@ -87,18 +89,18 @@ function quality(details,ui) {
   const label = value=>typeof value==="object" ? ui(value.en,value.zh) : String(value);
   const body = create("div");
   for (const section of report.sections) {
-    if (section.type==="table" && !["What to fix","Pages to review","Text coverage"].includes(section.title.en)) continue;
+    if (section.type==="table" && tool!=="scan-repair" && !["What to fix","Pages to review","Text coverage"].includes(section.title.en)) continue;
     body.append(create("strong",label(section.title)));
     if (section.text) body.append(create("p",label(section.text)));
     for (const row of section.rows ?? []) {
-      body.append(create("div",row.slice(section.type==="table" ? 1 : 0).map(label).join(" · ")));
+      body.append(create("div",row.slice(section.type==="table" && tool!=="scan-repair" ? 1 : 0).map(label).join(" · ")));
     }
   }
   panel.append(body);
   return panel;
 }
 
-const hasReport = ({tool})=>["pdf-ocr","deident","submission-check"].includes(tool);
+const hasReport = ({tool})=>["scan-repair","pdf-ocr","deident","submission-check"].includes(tool);
 
 // Paint a fresh pair before accepting approval. Page counts can change at every step.
 async function compare(before,after,signal,ui,details) {
@@ -195,6 +197,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
   const label = item=>ui(item.en,item.zh);
   const presets = [
     ["privacy","Redact & check","去識別化與送檢",["deident","submission-check"]],
+    ["repair","Repair scans & recognize text","掃描修復與文字辨識",["scan-repair","pdf-ocr"]],
     ["scan","Searchable scans","掃描件辨識與編頁",["pdf-ocr","pdf-page-size","pdf-pageno"]],
     ["share","Number & compress","編頁並壓縮",["pdf-pageno","pdf-compress"]],
     ["fold","Rotate & bind","旋轉後裝訂",["pdf-rotate","pdf-booklet"]],

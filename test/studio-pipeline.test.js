@@ -173,3 +173,27 @@ test("review reports survive unattended runs and final preflight audits exactly 
   assert.equal(requests.filter(r=>r.endsWith("/stage")).length,1);
   assert.equal(requests.filter(r=>r.startsWith("GET")&&r.includes("/files/")).length,1);
 });
+
+test("scan repair recipes chain a single PDF into OCR and retain per-page checks",async t=>{
+  const {runPipeline,validatePipeline} = await pipeline();
+  const {requests,directory} = await fixture(t);
+  const cat = catalogue();
+  const plan = [{tool:"scan-repair"},{tool:"pdf-ocr",options:{languages:["eng"]}}];
+  for (const options of [{proof:true},{perspective:"manual"},{corners:"50,50"}]) {
+    assert.throws(()=>validatePipeline([{...plan[0],options}],cat),{code:"option"});
+  }
+  const {runWorker}=require("../lib/doctools/python");
+  const probe=payload=>runWorker("pdf_probe.py",payload,{pyDir:path.join(__dirname,"fixtures","py")});
+  const source=path.join(directory,"scan.pdf");
+  await probe({op:"make_page_scan",path:source,dpi:180,lines:["PURCHASE ORDER","Reference 12345"]});
+  const file=new File([fs.readFileSync(source)],"input.pdf");
+  const reports=[];
+  const result=await runPipeline(file,plan,{catalogue:cat,onReport:r=>reports.push(r)});
+  assert.equal(reports[0].report.sections[0].rows[0][1].en,"Repaired");
+  assert.equal(reports[1].report.ocr[0].pages,1);
+  const output=path.join(directory,"result.pdf");
+  fs.writeFileSync(output,Buffer.from(await result.arrayBuffer()));
+  assert.match((await probe({op:"dump",path:output})).pages[0].text,/PURCHASE ORDER/i);
+  assert.equal(requests.filter(r=>r.endsWith("/stage")).length,1);
+  assert.equal(requests.filter(r=>r.startsWith("GET")&&r.includes("/files/")).length,1);
+});

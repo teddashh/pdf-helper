@@ -94,6 +94,10 @@ async function checkScan() {
       assert(fs.readFileSync(await file.path()).equals(fs.readFileSync(resultPath(tools.at(-1)))));
     }
 
+    await page.selectOption("#wf-preset","repair");
+    const choices = steps.first().getByLabel("Paper corners").locator("option");
+    assert.deepEqual(await choices.evaluateAll(items=>items.map(item=>item.getAttribute("value"))),["off","auto"]);
+    assert.equal(await steps.last().locator(".wf-tool").inputValue(),"pdf-ocr");
     await page.selectOption("#wf-preset","scan");
     await steps.nth(1).getByLabel("Paper size").selectOption("letter");
     await steps.nth(2).getByLabel("Footer").fill("Record {n}");

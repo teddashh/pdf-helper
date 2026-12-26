@@ -3,6 +3,7 @@ import {abortable, maxBytes} from "./engine.mjs";
 // Each step transforms one PDF or audits the final output without changing its bytes.
 // Keep passwords, arbitrary outputs and actions with side effects out of recipes.
 export const pipelineFields = {
+  "scan-repair":["pages","perspective","deskew","whiten","trimEdges"],
   "pdf-ocr":["languages","skipPagesWithText","pages"],
   "deident":["detect","style","blackBars","clearProperties"],
   "submission-check":["pageSize","detect"],
@@ -21,6 +22,11 @@ function problem(code,index,detail="",field="") {
   return Object.assign(new Error(typeof detail==="string" && detail || code),{code,index,field});
 }
 
+// Shared recipes cannot carry coordinates specific to one photograph.
+export function pipelineChoices(field) {
+  return field.key==="perspective" ? field.choices.filter(item=>["off","auto"].includes(item.value)) : field.choices;
+}
+
 function setting(field,value,index) {
   const {type,key,choices,min,max} = field;
   if (type==="checkbox" && typeof value==="boolean") return value;
@@ -29,7 +35,7 @@ function setting(field,value,index) {
     !(value<min || value>max)) return value;
   if (type==="text" && typeof value==="string" && value.trim() && value.length<=(field.maxLength ?? 1024)) return value;
   if (type==="select" && (typeof value==="string" || typeof value==="number")) {
-    const choice = choices.find(item=>String(item.value)===String(value));
+    const choice = pipelineChoices(field).find(item=>String(item.value)===String(value));
     if (choice) return choice.value;
   }
   if (type==="multi" && Array.isArray(value) && value.length && value.length<=choices.length &&
@@ -188,7 +194,8 @@ export async function runPipeline(file,steps,config) {
     if (!uploadId(upload?.id) || upload.kind!=="pdf" || upload.bytes!==bytes) throw problem("result",index);
     const job = await execute(step,upload,index,signal,notify);
     const report = job.result?.report;
-    if ((step.tool==="deident" && !report?.privacy) ||
+    if ((step.tool==="scan-repair" && !report?.sections) ||
+      (step.tool==="deident" && !report?.privacy) ||
       (step.tool==="pdf-ocr" && !report?.ocr?.[0]?.ranges)) throw problem("result",index);
     const details = {...info,jobId:job.id,report};
     const final = index===plan.length-1;
