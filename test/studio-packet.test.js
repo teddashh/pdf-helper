@@ -77,3 +77,9 @@ test("packages respect per-archive count and byte budgets, never skipping a file
   await assert.rejects(pack(names,0,read,AbortSignal.abort()),{name:"AbortError"});
   await assert.rejects(pack(names,0,async()=>({size:61*1024*1024}),signal),/oversize/);
 });
+
+test("marked white pages must not become blank separators or duplicate candidates",async()=>{
+  const {inspectPage}=await import("../public/studio/review.mjs");
+  const result=await inspectPage([], {marks:[{text:"Signed"}]}, new AbortController().signal,false);
+  assert.deepEqual(result,{protected:true});
+});

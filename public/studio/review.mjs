@@ -30,6 +30,7 @@ const texts = new WeakMap();
 // Only flag candidates. The user checks the page and decides what to do with it.
 export async function inspectPage(sources, item, signal, textOnly) {
   signal.throwIfAborted();
+  if (!textOnly && item.marks?.length) return {protected:true};
   const source = sources[item.source];
   if (!texts.has(source)) texts.set(source,new Map());
   const cache = texts.get(source);

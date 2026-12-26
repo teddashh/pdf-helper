@@ -353,7 +353,7 @@ async function mount() {
     try {
       matches = await findPages(plan.pages, (item,i) => {
         notice(ui("Checking page ","正在檢查頁面 ")+(i+1)+" / "+plan.pages.length);
-        const key = [item.source,item.index,item.angle].join("/");
+        const key = [item.source,item.index,item.angle,!!item.marks?.length].join("/");
         if (!records.has(key)) records.set(key, inspectPage(sources,item,controller.signal,search));
         return records.get(key);
       }, controller.signal,query);
