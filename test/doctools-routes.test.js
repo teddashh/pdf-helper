@@ -477,3 +477,48 @@ test("the gate blocks accounts without access to the app", async () => {
     currentUser = saved;
   }
 });
+
+test("image watermarks require one owner-scoped logo and accept several PDFs in either order", async () => {
+  const pdf = await upload();
+  const other = await upload("report.pdf");
+  const logo = await upload("brand.pdf", pngBytes); // type is sniffed, never trust a file name
+  const stamp = (uploadIds, options = {}) => submit({
+    tool: "pdf-watermark", uploadIds, options: { mode: "image", ...options },
+  });
+  for (const ids of [[pdf.id], [logo.id], [logo.id, pdf.id, logo.id]]) {
+    const refused = await stamp(ids, { path: "logo.png", asset_id: logo.id });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /one image/i);
+  }
+  const savedUser = currentUser;
+  currentUser = "b@example.com";
+  try {
+    const own = await upload("own.pdf");
+    assert.equal((await stamp([own.id, logo.id])).status, 404);
+  } finally {
+    currentUser = savedUser;
+  }
+  const ids = [logo.id, pdf.id];
+  for (const options of [{ mode: "text", text: "COPY" }, { size_mm: 9 }, { gap_mm: 201 }, { gap_mm: "2" }]) {
+    assert.equal((await stamp(ids, options)).status, 400);
+  }
+  const submitted = await stamp([pdf.id, logo.id, other.id], {
+    layout: "tiled", size_mm: 50.8, gap_mm: 12.7, angle: 0, pages: "2",
+  });
+  assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+  const job = await settle(submitted.body.id);
+  assert.equal(job.status, "done", JSON.stringify(job));
+  assert.deepEqual(job.result.files.map(file => file.name), ["doc_watermark.pdf", "report_watermark.pdf"]);
+  for (const file of job.result.files) {
+    const result = await api(`/jobs/${job.id}/files/${file.name}`);
+    assert.equal(result.status, 200);
+    const dest = path.join(workDir, file.name);
+    fs.writeFileSync(dest, Buffer.from(await result.arrayBuffer()));
+    const { pages } = await runWorker("pdf_probe.py", { op: "page_images", path: dest }, { pyDir: fixturePy });
+    assert.deepEqual([pages[0], pages[2]], [[], []]);
+    const [first, second] = pages[1];
+    assert.equal(first[2] - first[0], 144); // 50.8 mm at 72 points / inch
+    assert.equal(first[3] - first[1], 108);
+    assert.equal(second[0] - first[2], 36);
+  }
+});
