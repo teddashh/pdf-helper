@@ -46,6 +46,7 @@
     <input type="search" id="ps-find" class="input" data-hint="Search page text">
     <button id="ps-search" data-icon="preview"><span data-zh="找頁">Find pages</span></button>
     <button id="ps-audit"><span data-zh="檢查空白與重複頁">Check blanks &amp; duplicates</span></button>
+    <button id="ps-split" disabled data-zh="智慧分件">Split &amp; name</button>
     <button id="ps-stop" hidden data-zh="停止檢查">Stop</button>
   </div>
   <details class="ps-chapters">
@@ -145,5 +146,65 @@
     <button class="btn" id="wf-approve" hidden data-zh="確認結果">Approve</button>
     <button class="btn" id="wf-retry" hidden data-zh="只重跑未完成的檔案">Retry unfinished</button>
     <button class="btn" id="wf-run" data-zh="執行流程">Run workflow</button>
+  </footer>
+</dialog>
+<dialog id="pk-dialog" aria-labelledby="pk-heading">
+  <header>
+    <h2 id="pk-heading" data-zh="智慧分件">Split &amp; name</h2>
+    <span id="pk-counts"></span>
+    <button id="pk-close" data-zh="關閉">Close</button>
+  </header>
+  <div id="pk-config">
+    <label><span data-zh="分件方式">Split by</span>
+      <select class="input" id="pk-rule">
+        <option value="count" data-zh="固定頁數">Page count</option>
+        <option value="bookmark" data-zh="書籤與章節">Bookmarks &amp; chapters</option>
+        <option value="blank" data-zh="空白分隔頁">Blank separators</option>
+        <option value="keyword" data-zh="每份首頁關鍵字">Keyword on first page</option>
+        <option value="patch" data-zh="Patch T 分隔頁">Patch T markers</option>
+        <option value="qr" data-zh="指定 QR 分隔碼">Exact QR separator</option>
+        <option value="size" data-zh="每份檔案容量">File size</option>
+      </select>
+    </label>
+    <label data-rule="count"><span data-zh="每份頁數">Pages each</span>
+      <input class="input" id="pk-count" type="number" min="1" max="500" value="2">
+    </label>
+    <label data-rule="bookmark" hidden><span data-zh="層級">Level</span>
+      <input class="input" id="pk-depth" type="number" min="1" max="32" value="1">
+    </label>
+    <label data-rule="keyword qr" hidden><span id="pk-label"></span>
+      <input id="pk-word" class="input" type="text" maxlength="200" autocomplete="off">
+    </label>
+    <label data-rule="size" hidden><span data-zh="上限（MiB）">Max MiB</span>
+      <input id="pk-limit" class="input" type="number" min="0.01" max="60" step="0.01" value="5">
+    </label>
+    <button id="pk-sheet" data-rule="patch" hidden data-zh="下載分隔頁">Get separator PDF</button>
+    <label><input type="checkbox" id="pk-keep"><span data-zh="保留現有分界">Keep existing breaks</span></label>
+    <button id="pk-apply" data-zh="套用分界">Apply breaks</button>
+    <p id="pk-hint"></p>
+  </div>
+  <div id="pk-body">
+    <div id="pk-review">
+      <div class="pk-sub">
+        <strong data-zh="核對頁面">Review pages</strong>
+        <span data-zh="按縮圖放大，切換上方分界。">Inspect a page or toggle the break above it.</span>
+        <button id="pk-omit" hidden data-zh="排除分隔頁…">Exclude separators…</button>
+      </div>
+      <div id="pk-tiles"></div>
+    </div>
+    <div id="pk-output">
+      <div class="pk-sub">
+        <strong data-zh="輸出檔名">File names</strong>
+        <label><input id="pk-titles" type="checkbox"><span data-zh="使用書籤名稱">Use bookmark titles</span></label>
+      </div>
+      <div id="pk-files"></div>
+    </div>
+  </div>
+  <footer>
+    <small data-zh="原尺寸分件。跨檔跳頁連結將移除，簽章會失效。每包最多 12 份、60 MiB，僅在本機處理。">Original size. Links between files are dropped and signatures break. Up to 12 PDFs and 60 MiB per ZIP, processed locally.</small>
+    <p id="pk-status" role="status" aria-live="polite"></p>
+    <button id="pk-cancel" hidden data-zh="取消">Cancel</button>
+    <button id="pk-map" data-zh="下載頁碼對照表">Save page map</button>
+    <button id="pk-zip" class="btn"></button>
   </footer>
 </dialog>

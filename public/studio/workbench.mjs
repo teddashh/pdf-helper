@@ -1,3 +1,4 @@
+import {mountPacket} from "./packet.mjs";
 import {mountWorkflow} from "./workflow.mjs";
 import {mountDrafts} from "./drafts.mjs";
 import {findPages, inspectPage} from "./review.mjs";
@@ -229,7 +230,7 @@ async function mount() {
     get("weave").disabled = busy;
     get("backs").disabled = busy;
     openFlow.disabled = busy || !workflow;
-    get("send").disabled = get("export").disabled;
+    get("split").disabled = get("send").disabled = get("export").disabled;
     get("add").disabled = get("open").disabled = busy;
     get("save").disabled = busy || !n;
     range.disabled = busy || !n;
@@ -480,7 +481,7 @@ async function mount() {
   root.ondragleave = e => { if (!root.contains(/** @type {Node} */ (e.relatedTarget))) unmark(); };
   root.ondrop = e => {
     e.preventDefault();
-    if (workflow?.dialog.open) return;
+    if (workflow?.dialog.open || packet.open) return;
     unmark();
     if (e.dataTransfer.files.length) void load([...e.dataTransfer.files]);
     else if (dropAt >= 0 && e.dataTransfer.types.includes("application/x-page-move")) edit(dropAt);
@@ -595,6 +596,15 @@ async function mount() {
       if (failure) explain(failure);
     }
   }
+
+  const packet = mountPacket({
+    ui,download,inspect,thumbnails,
+    source:()=>({
+      sources,
+      positions:get("scope").value==="selection" ? plan.selection : plan.pages.map((_,i)=>i),
+      pages:plan.pages,
+    }),
+  });
 
   const installed = root.hasAttribute("data-local");
   const metadata = installed ? window.pdfCatalogue : Promise.resolve({draftScope:"pages:"+location.pathname.replace(/index[.]html$/, "")});
@@ -729,7 +739,7 @@ async function mount() {
     if (e.key === "ArrowRight") get("forward").click();
   };
   root.onkeydown = e => {
-    if (workflow?.dialog.open || view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
+    if (workflow?.dialog.open || packet.open || view.open || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || busy) return;
     const command = e.metaKey || e.ctrlKey;
     if (command && e.key.toLowerCase() === "z") {
       e.preventDefault();
