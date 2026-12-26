@@ -63,6 +63,8 @@ def _insert_pages(target, source, pages):
     PyMuPDF checks the entire source for widgets on every insert_pdf call.
     Keeping adjacent pages together also preserves links within the run.
     """
+    offset = target.page_count
+    runs = []
     start = 0
     while start < len(pages):
         end = start
@@ -74,7 +76,31 @@ def _insert_pages(target, source, pages):
             step = delta
             end += 1
         target.insert_pdf(source, from_page=pages[start], to_page=pages[end])
+        runs.append((start, end))
         start = end + 1
+
+    # insert_pdf only reconnects links within the same insertion. Wait until
+    # all destinations exist, and never retain a reference to an omitted page.
+    positions = {page: i for i, page in enumerate(pages)}
+    if len(runs) > 1:
+        for start, end in runs:
+            for i in range(start, end + 1):
+                for link in source[pages[i]].get_links():
+                    dest = positions.get(link.get("page"))
+                    if link["kind"] == fitz.LINK_GOTO and dest is not None and not start <= dest <= end:
+                        target[offset + i].insert_link({
+                            "kind": fitz.LINK_GOTO, "from": link["from"], "page": offset + dest,
+                            "to": link.get("to", fitz.Point(0, 0)), "zoom": link.get("zoom", 0),
+                        })
+    outline = []
+    ancestors = []
+    for level, title, page in source.get_toc():
+        while ancestors and ancestors[-1] >= level:
+            ancestors.pop()
+        if page - 1 in positions:
+            ancestors.append(level)
+            outline.append([len(ancestors), title, offset + positions[page - 1] + 1])
+    return outline
 
 
 def op_merge(payload, out_dir):
@@ -93,9 +119,10 @@ def op_merge(payload, out_dir):
             try:
                 pages = parse_pages(item.get("pages"), src.page_count)
                 first = merged.page_count + 1
-                _insert_pages(merged, src, pages)
+                children = _insert_pages(merged, src, pages)
                 if bookmark and merged.page_count >= first:
                     toc.append([1, _stem(item.get("name")), first])
+                toc.extend([level + int(bookmark), title, page] for level, title, page in children)
             finally:
                 src.close()
         if not merged.page_count:
@@ -155,7 +182,7 @@ def op_split(payload, out_dir):
             progress(int(index / len(chunks) * 95), f"writing {index + 1}/{len(chunks)}")
             part = fitz.open()
             try:
-                _insert_pages(part, src, pages)
+                part.set_toc(_insert_pages(part, src, pages))
                 files.append(_save_new(part, out_dir, f"{stem}_{label}.pdf"))
             finally:
                 part.close()
@@ -284,7 +311,7 @@ def _rebuild(doc, keep, out_dir, name):
         raise WorkerError("that would remove every page", "empty_result")
     built = fitz.open()
     try:
-        _insert_pages(built, doc, keep)
+        built.set_toc(_insert_pages(built, doc, keep))
         return _save_new(built, out_dir, name)
     finally:
         built.close()

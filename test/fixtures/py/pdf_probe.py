@@ -54,6 +54,19 @@ def einvoice_items(detail):
 
 def handle(payload):
     op = payload["op"]
+    if op == "nav_sample":
+        with fitz.open() as doc:
+            for _ in range(3):
+                doc.new_page()
+            doc.set_toc([[1, "Chapter", 1], [2, "Details", 3]])
+            doc[0].insert_link({"kind": fitz.LINK_GOTO, "from": fitz.Rect(12, 18, 60, 30),
+                                "page": 2, "to": fitz.Point(0, 0)})
+            doc.save(payload["path"])
+        return {}
+    if op == "nav_dump":
+        with fitz.open(payload["path"]) as doc:
+            return {"toc": doc.get_toc(), "links": [[p.number + 1, link["page"] + 1] for p in doc
+                    for link in p.get_links() if link["kind"] == fitz.LINK_GOTO]}
     if op == "unique_names":
         from _pdfutil import unique_out_path
 
