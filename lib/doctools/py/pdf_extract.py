@@ -11,6 +11,7 @@ import os
 import re
 
 import pdf_hidden_images
+import pymupdf as fitz
 from _pdfutil import (
     describe,
     force_suffix,
@@ -250,6 +251,15 @@ def op_images(payload, out_dir):
 # --- attachments ------------------------------------------------------------
 
 
+def _attachment_text(text):
+    # Some PyMuPDF versions expose UTF-8 bytes as Latin-1 in embfile_info.
+    try:
+        text = text.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        pass
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", "_", text)
+
+
 def _attachment_indices(spec, count):
     """Reuse the page range parser, without implicit first/last or odd/even."""
     if not spec:
@@ -260,6 +270,25 @@ def _attachment_indices(spec, count):
         return sorted(parse_pages(spec, count))
     except WorkerError as exc:
         raise WorkerError(f"attachment numbers must be between 1 and {count}", "bad_options") from exc
+
+
+def _strip_attachments(doc, indices):
+    # PyMuPDF 2.3 embfile_del(i) uses i as an array offset, but a PDF
+    # name tree stores key/value pairs. Keep the original file specs and
+    # streams intact by removing only the corresponding pairs.
+    expected = doc.embfile_names()
+    pdf = fitz.mupdf.pdf_document_from_fz_document(doc.this)
+    names = fitz.mupdf.pdf_dict_getl(
+        fitz.mupdf.pdf_trailer(pdf),
+        *(fitz.PDF_NAME(key) for key in ("Root", "Names", "EmbeddedFiles", "Names")),
+    )
+    if fitz.mupdf.pdf_array_len(names) != 2 * len(expected):
+        raise WorkerError("unsupported attachment name tree", "bad_pdf")
+    for index in reversed(indices):
+        fitz.mupdf.pdf_array_delete(names, 2 * index + 1)
+        fitz.mupdf.pdf_array_delete(names, 2 * index)
+        expected.pop(index)
+    return expected
 
 
 def op_attachments(payload, out_dir):
@@ -293,11 +322,16 @@ def op_attachments(payload, out_dir):
             indices = _attachment_indices(spec, count)
             for index in indices:
                 info = doc.embfile_info(index)
-                filename = info.get("filename") or info.get("name") or f"attachment{index + 1}"
+                raw = info.get("ufilename") or info.get("filename") or info.get("name") or ""
+                # Path syntax in the PDF need not match the host platform.
+                leaf = _attachment_text(raw).replace("\\", "/").split("/")[-1].strip(" .")
+                filename = re.sub(r'[<>:"|?*]', "_", leaf) or f"attachment{index + 1}"
                 size = int(info.get("size", -1))
-                desc = info.get("description") or info.get("desc") or ""
-                row = [filename, str(size) if size >= 0 else "—", desc, str(index + 1)]
-                rows.append([sources[position]] + row if batch else row)
+                desc = _attachment_text(info.get("description") or info.get("desc") or "")
+                row = [filename[:512], str(size) if size >= 0 else "—", desc[:1024], str(index + 1)]
+                if batch:
+                    row.insert(0, sources[position])
+                rows.append(row)
                 if mode != "save":
                     continue
                 progress(int((position + index / count) / len(items) * 90), filename)
@@ -308,18 +342,15 @@ def op_attachments(payload, out_dir):
                 remaining -= len(data)
                 if remaining < 0:
                     raise WorkerError("attachments exceed 100 MiB per job", "attachment_limit")
-                row[1] = str(len(data))
                 path = unique_out_path(out_dir, f"{stem}_{filename}" if batch else filename)
+                row[-4] = os.path.basename(path)
+                row[-3] = str(len(data))
                 with open(path, "wb") as handle:
                     handle.write(data)
                 del data
                 files.append(describe(path))
             if mode == "strip" and indices:
-                # Delete backwards, then verify the surviving name tree after saving.
-                expected = doc.embfile_names()
-                for index in reversed(indices):
-                    doc.embfile_del(index)
-                    expected.pop(index)
+                expected = _strip_attachments(doc, indices)
                 name = options.get("outputName") if not batch else None
                 suffix = "selected_removed" if expected else "noattach"
                 path = unique_out_path(out_dir, force_suffix(name or f"{stem}_{suffix}.pdf", "pdf"))

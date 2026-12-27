@@ -202,6 +202,25 @@ test("attachment selection rejects malformed, ambiguous or out-of-range numbers 
   assert.deepStrictEqual(fs.readdirSync(target), []);
 });
 
+test("portable attachment names keep distinct bytes, links and bookmarks across removal", async () => {
+  const source = { path: path.join(work, "linked.pdf"), name: "linked.pdf" };
+  await probe({ op: "nav_sample", path: source.path,
+    attachments: ["..\\folder\\表格.csv", "/tmp/表格.csv", "details\u202etxt.exe"] });
+  const run = (mode, item, attachmentNumbers = "") => extract({
+    op: "attachments", inputs: [item], outDir: outDir("att-filenames"), options: { mode, attachmentNumbers },
+  });
+  const original = await probe({ op: "nav_dump", path: source.path });
+  assert.deepStrictEqual(original.links, [[1, 3]]);
+  const all = await run("save", source);
+  assert.deepStrictEqual(all.files.map(f => f.name), ["表格.csv", "表格 (2).csv", "details_txt.exe"]);
+  assert.deepStrictEqual(all.files.map(f => fs.readFileSync(f.path, "utf8")), ["body-0", "body-1", "body-2"]);
+  const stripped = await run("strip", source, "3,1");
+  assert.deepStrictEqual(await probe({ op: "nav_dump", path: stripped.files[0].path }), original);
+  const survivor = await run("save", stripped.files[0]);
+  assert.deepStrictEqual(survivor.files.map(f => f.name), ["表格.csv"]);
+  assert.strictEqual(fs.readFileSync(survivor.files[0].path, "utf8"), "body-1");
+});
+
 test("stripping attachments leaves a PDF with none", async () => {
   const { files, report } = await extract({
     op: "attachments",
