@@ -84,6 +84,33 @@ with pdf.open(sys.argv[1], filetype="pdf") as doc:
       await page.close();
       console.log("Local image-only copy, selection, rotation, cancellation and reopened pixels verified at",width);
     }
+    if (!process.env.STUDIO_URL) {
+      const page = await browser.newPage({viewport:{width:390,height:850}});
+      await page.goto("http://127.0.0.1:"+addr.port+"/apps/doctools#pdf-hidden-scan");
+      await page.waitForSelector("#drop");
+      await page.setInputFiles("#picker", input);
+      await page.waitForSelector(".dt-file");
+      await page.check("#opt-thumbnails");
+      await page.check("#opt-shareCopy");
+      assert.equal(await page.locator("#opt-thumbnails,#opt-removeImages").count(),0);
+      await page.fill("#opt-dpi","120");
+      await page.click("#run");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.click('a[download][href$="/share.pdf"]',{timeout:15000}),
+      ]);
+      execFileSync("python3",["-c",`
+import sys, pymupdf as pdf
+with pdf.open(sys.argv[1], filetype="pdf") as doc:
+    assert len(doc)==2 and not doc.embfile_count() and not doc.metadata["author"]
+    p=doc[0]
+    assert not p.get_links() and not p.get_text()
+    assert min(p.get_pixmap(clip=pdf.Rect(5,22,115,56)).samples)>238
+`,await download.path()]);
+      assert.doesNotMatch(await page.locator("#jobs").innerText(),/private-author|private\.txt|private-layer/);
+      console.log("Installed share copy verified with an embedded file and an invisible layer");
+      await page.close();
+    }
   } finally {
     await browser.close();
     server.close();
