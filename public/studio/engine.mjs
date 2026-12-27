@@ -163,3 +163,36 @@ export async function composePdf(sources,pages,layout,signal) {
     worker.terminate();
   }
 }
+
+// Render the actual composed sheets. Never import the original PDF objects into the copy.
+export async function imageCopy(blob, signal, onPage) {
+  const source = await openSource(blob, signal);
+  const canvas = document.createElement("canvas");
+  try {
+    const {PDFDocument} = await abortable(import(asset("pdf-lib.min.mjs")), signal);
+    const output = await PDFDocument.create({updateMetadata:false});
+    let remaining = maxBytes;
+    for (let index=0; index<source.pdf.numPages; index++) {
+      signal.throwIfAborted();
+      onPage(index+1, source.pdf.numPages);
+      const page = await abortable(source.pdf.getPage(index+1),signal);
+      const {width,height} = page.getViewport({scale:1});
+      if (!(Math.min(width,height)>0 && Math.max(width,height)<=14400)) throw new RangeError("limit");
+      const edge = Math.min(4096, Math.ceil(2*Math.max(width,height)));
+      await drawPage([source],{source:0,index,angle:0},canvas,edge,signal);
+      const jpg = await abortable(new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.92)),signal);
+      if (!jpg || !jpg.size || jpg.type!=="image/jpeg") throw new Error("export");
+      remaining -= jpg.size;
+      if (remaining<0) throw new RangeError("limit");
+      const image = await output.embedJpg(await jpg.arrayBuffer());
+      output.addPage([width,height]).drawImage(image,{width,height});
+    }
+    signal.throwIfAborted();
+    const bytes = await abortable(output.save(),signal);
+    if (bytes.length>maxBytes) throw new RangeError("limit");
+    return new Blob([bytes],{type:"application/pdf"});
+  } finally {
+    canvas.width = canvas.height = 0;
+    await abortable(source.pdf.loadingTask.destroy(), AbortSignal.timeout(5000));
+  }
+}

@@ -5,7 +5,7 @@ import {mountWorkflow} from "./workflow.mjs";
 import {mountDrafts} from "./drafts.mjs";
 import {findPages, inspectPage} from "./review.mjs";
 import { sheetPlan, papers, handouts, PagePlan, maxPages, parseRange } from "./plan.mjs";
-import { composePdf, openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
+import { imageCopy, composePdf, openSource, drawPage, abortable, maxBytes } from "./engine.mjs";
 
 import {saveProject, readProject} from "./project.mjs";
 
@@ -233,7 +233,7 @@ async function mount() {
     get("weave").disabled = busy;
     get("backs").disabled = busy;
     openFlow.disabled = busy || !workflow;
-    get("split").disabled = get("send").disabled = get("export").disabled;
+    get("share").disabled = get("split").disabled = get("send").disabled = get("export").disabled;
     get("add").disabled = get("open").disabled = busy;
     get("save").disabled = busy || !n;
     range.disabled = busy || !n;
@@ -782,7 +782,14 @@ async function mount() {
       button.hidden = false;
     });
   }
-  get("export").onclick = async () => {
+  get("export").onclick = () => exportDocument(false);
+  get("share").onclick = () => exportDocument(true);
+  async function exportDocument(imagesOnly) {
+    if (busy || get("export").disabled) return;
+    if (imagesOnly && !window.confirm(ui(
+      "Download an image-only copy? This removes text search, links, attachments and signatures. Review visible content before sharing. Text can still be read by OCR.",
+      "下載純影像副本？副本會移除文字搜尋、連結、附件與數位簽章。畫面上的文字仍可用 OCR 辨識，分享前請逐頁確認。"
+    ))) return;
     const selection = get("scope").value === "selection";
     const controller = new AbortController();
     reading = controller;
@@ -792,7 +799,15 @@ async function mount() {
     notice(ui("Preparing PDF…","正在輸出 PDF…"));
     let failure;
     try {
-      download(await compose(controller.signal),layouts.value === "pages" ? "studio.pdf" : /-[0-9]$/.test(layouts.value) ? "handout.pdf" : "booklet.pdf");
+      const pdf = await compose(controller.signal);
+      if (imagesOnly) {
+        const copy = await imageCopy(pdf, controller.signal, (n,total) =>
+          notice(ui(`Rendering page ${n} of ${total}…`,`正在輸出影像 ${n} / ${total}…`)));
+        controller.signal.throwIfAborted();
+        download(copy, "share.pdf");
+        return;
+      }
+      download(pdf,layouts.value === "pages" ? "studio.pdf" : /-[0-9]$/.test(layouts.value) ? "handout.pdf" : "booklet.pdf");
       if (!selection && layouts.value === "pages") dirty = false;
     } catch (error) { failure = error; }
     finally {
@@ -802,7 +817,7 @@ async function mount() {
       controls();
       if (failure) explain(failure);
     }
-  };
+  }
   window.addEventListener("beforeunload", e => {
     if (workflow?.running || (!sample && changed())) { e.preventDefault(); e.returnValue = true; }
   });
