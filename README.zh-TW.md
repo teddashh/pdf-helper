@@ -26,7 +26,6 @@
 | 檢查未顯示圖片 | `pdf-hidden-scan` 搭配 `{"thumbnails":true}` | 縮圖可能含隱私資料。另開 `"removeImages":true` 才會移除並複檢畫面。請保留原稿。 |
 | 平鋪圖片浮水印 | `pdf-watermark` 加一張圖片及 PDF，設定 `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` 會把整份文件壓成圖片，包括未加浮水印的頁面，文字搜尋、連結與表單功能會消失。 |
 
-[另行啟動 JT Doc Tools](docs/jt.md) 可使用完整上游程式。帳號和檔案各自獨立，外部服務須另行設定，Pages 不會啟動伺服器。
 
 ## 頁面工作台
 

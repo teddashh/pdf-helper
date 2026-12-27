@@ -26,7 +26,6 @@ Use the compact catalogue to hide descriptions while keeping warnings visible. T
 | Inspect unused images | `pdf-hidden-scan` with `{"thumbnails":true}` | Previews may contain private material. Removal requires `"removeImages":true` and checks page renders again. Keep the original. |
 | Tile a logo | `pdf-watermark` with one image and PDFs, `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` makes every page a picture, including pages outside the watermark range. Text search, links and form interactivity are lost. |
 
-[Run the optional JT Doc Tools companion](docs/jt.md) for the full upstream application with separate accounts and storage. Its services and external integrations stay off until configured. Pages has no document server.
 
 ## Page Studio
 
