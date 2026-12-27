@@ -6,7 +6,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const { runWorker } = require("../lib/doctools/python");
+const { execFileSync } = require("node:child_process");
+const { runWorker, resolvePython } = require("../lib/doctools/python");
 
 const fixturePy = path.join(__dirname, "fixtures", "py");
 const probe = (payload) => runWorker("pdf_probe.py", payload, { pyDir: fixturePy });
@@ -142,4 +143,99 @@ test("the result says the words on the slides cannot be edited", async () => {
   const note = section(result.report, "Note");
   assert.equal(note.type, "note");
   assert.match(cell(note.text), /cannot be edited/);
+});
+
+function inspectPython(file, script) {
+  return execFileSync(resolvePython(), ["-c", "import sys\n" + script, file], { encoding: "utf8" });
+}
+
+test("editable slides preserve graphics, text styles, CJK, rotation and page order", async () => {
+  const file = { path: path.join(work, "layout.pdf"), name: "layout.pdf", kind: "pdf" };
+  inspectPython(file.path, `
+import pymupdf as pdf
+doc = pdf.open()
+page = doc.new_page(width=300, height=200)
+page.insert_text((26, 50), "Rotated", fontsize=16)
+page.set_rotation(90)
+doc.new_page()
+page = doc.new_page(width=400, height=300)
+page.draw_rect(page.rect, fill=(0, 1, 0), color=None)
+page.insert_text((32, 60), "Title", fontname="hebo", fontsize=28, color=(0, 0, 1))
+page.insert_text((32, 112), "繁體中文", fontname="china-t", fontsize=24)
+doc.save(sys.argv[1])
+`);
+  const { result, deck } = await convert(file, { editableText: true, pages: "3,1", dpi: 72 });
+  assert.equal(pair(result.report, "Editable text", "Slides with editable text"), "2");
+  assert.equal(pair(result.report, "Speaker notes", "Slides with notes"), "2");
+  assert.match(deck.slides[0].notes, /Title\n繁體中文/);
+  assert.deepEqual(deck.slides[1].picture, [100, 0, 200, 300]);
+  inspectPython(result.files[0].path, `
+from io import BytesIO
+from PIL import Image
+from pptx import Presentation
+deck = Presentation(sys.argv[1])
+back, title, cjk = deck.slides[0].shapes
+image = Image.open(BytesIO(back.image.blob)).convert('RGB')
+assert image.getextrema() == ((0, 0), (255, 255), (0, 0)), 'original ink left under text'
+assert title.text == "Title" and cjk.text == "繁體中文"
+assert abs(title.left.pt - 32) < 0.1 and title.top.pt < 60 < (title.top + title.height) / 12700
+font = title.text_frame.paragraphs[0].runs[0].font
+assert font.bold and font.size.pt == 28 and str(font.color.rgb) == "0000FF"
+assert 'a:ea' in cjk.element.xml
+rotated = deck.slides[1].shapes[1]
+assert rotated.text == 'Rotated' and rotated.rotation == 90
+assert 245 < (rotated.left + rotated.width / 2) / 12700 < 260
+assert 40 < (rotated.top + rotated.height / 2) / 12700 < 70
+title.text = "Updated"
+saved = BytesIO()
+deck.save(saved)
+assert Presentation(saved).slides[0].shapes[1].text == "Updated"
+`);
+});
+
+test("editable conversion reports picture fallback and omits unverified text from notes", async () => {
+  const file = { path: path.join(work, "unsafe.pdf"), name: "unsafe.pdf", kind: "pdf" };
+  inspectPython(file.path, `
+import pymupdf as pdf
+doc = pdf.open()
+for kind in ("hidden", "covered", "white", "scan", "clipped", "vertical", "overprinted"):
+    page = doc.new_page(width=200, height=200)
+    if kind == "scan":
+        page.draw_circle((100, 100), 15, fill=(1, 0, 0))
+        continue
+    page.insert_text((165 if kind == "clipped" else 20, 100), "SECRET", fontsize=18,
+                     render_mode=3 if kind == "hidden" else 0, rotate=90 if kind == "vertical" else 0,
+                     color=(1, 1, 1) if kind == "white" else (0, 0, 0))
+    if kind in ("covered", "overprinted"):
+        page.draw_rect((15, 70, 145, 110), fill=(0, 0, 0))
+    if kind == "overprinted":
+        page.insert_text((20, 100), "PUBLIC", fontsize=18, color=(1, 1, 1))
+doc.save(sys.argv[1])
+`);
+  const { result, deck } = await convert(file, { editableText: true });
+  assert.equal(pair(result.report, "Editable text", "Picture-only pages"), "1, 2, 3, 4, 5, 6, 7");
+  assert.ok(deck.slides.every((s) => s.notes === "" && s.picture));
+  inspectPython(result.files[0].path, `
+from pptx import Presentation
+assert all(len(slide.shapes) == 1 for slide in Presentation(sys.argv[1]).slides)
+`);
+});
+
+test("editable slides respect the notes switch", async () => {
+  const file = await sourcePdf([[720, 540]]);
+  const { result, deck } = await convert(file, { editableText: true, notes: false });
+  assert.equal(pair(result.report, "Editable text", "Slides with editable text"), "1");
+  assert.equal(deck.slides[0].notes, "");
+});
+
+test("editable decks reject excessively large selections before rendering", async () => {
+  const file = { path: path.join(work, "many.pdf"), name: "many.pdf", kind: "pdf" };
+  inspectPython(file.path, `
+import pymupdf as pdf
+doc = pdf.open()
+for _ in range(501):
+    doc.new_page(width=200, height=200)
+doc.save(sys.argv[1])
+`);
+  await assert.rejects(convert(file, { editableText: true }), /up to 500 pages/);
 });
