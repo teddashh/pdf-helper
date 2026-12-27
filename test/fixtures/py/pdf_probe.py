@@ -63,6 +63,31 @@ def handle(payload):
             page.insert_image(fitz.Rect(600, 0, 700, 100), pixmap=pix)
             doc.save(payload["path"])
         return {}
+    if op == "associated_attachment":
+        # A PDF/A document may point at the same Filespec via /Names and /AF.
+        kind = payload["kind"]
+        with fitz.open() as doc:
+            page = doc.new_page()
+            stream = doc.embfile_add("Private.txt", b"private invoice bytes")
+            spec = doc.get_new_xref()
+            relationship = "/AFRelationship /Data" if kind == "catalog" else ""
+            doc.update_object(spec, f"<</Type/Filespec/F(Private.txt)/EF<</F {stream} 0 R>>{relationship}>>")
+            root = doc.pdf_catalog()
+            entries = f"(Private.txt) {spec} 0 R"
+            if kind == "shared":
+                entries += f"(Same.txt) {spec} 0 R"
+            if kind == "duplicate":
+                duplicate = doc.get_new_xref()
+                other = doc.embfile_add("other.txt", b"other bytes")
+                doc.update_object(duplicate, f"<</Type/Filespec/F(other.txt)/EF<</F {other} 0 R>>>>")
+                entries += f"(Private.txt) {duplicate} 0 R"
+            doc.xref_set_key(root, "Names/EmbeddedFiles/Names", f"[{entries}]")
+            if kind in {"catalog", "page"}:
+                doc.xref_set_key(page.xref if kind == "page" else root, "AF", f"[{spec} 0 R]")
+            if kind == "alias":
+                doc.xref_set_key(page.xref, "Extra", f"{stream} 0 R")
+            doc.save(payload["path"])
+        return {}
     if op == "nav_sample":
         with fitz.open() as doc:
             for _ in range(3):
