@@ -364,3 +364,15 @@ test("an unknown paper size is refused", async () => {
     /unsupported paper size/
   );
 });
+
+test("image watermark rejects missing, corrupt, and excessive tiling inputs", async () => {
+  const pdf = { ...SEVEN, kind: "pdf" };
+  const logo = { path: path.join(work, "logo.png"), name: "logo.png", kind: "png" };
+  const run = (inputs) => layout({ op: "watermark", inputs, outDir: outDir("wm-invalid"),
+    options: { mode: "image", layout: "tiled", angle: 0, gap_mm: 0, size_mm: 10 } });
+  await assert.rejects(() => run([pdf]), /one image/);
+  fs.writeFileSync(logo.path, "Not an image");
+  await assert.rejects(() => run([pdf, logo]), /read.*image/);
+  await probe({ op: "make_image", path: logo.path, width: 1000, height: 3 });
+  await assert.rejects(() => run([pdf, logo]), /too many tiles/);
+});

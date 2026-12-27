@@ -10,6 +10,7 @@ import io
 import os
 import re
 
+import pdf_hidden_images
 from _pdfutil import (
     describe,
     force_suffix,
@@ -189,6 +190,7 @@ def op_images(payload, out_dir):
         stem = _stem(item.get("name"))
         doc = open_pdf(item.get("path"), item.get("password"))
         try:
+            hidden = {row["xref"] for row in pdf_hidden_images.find(doc)}
             # The same image placed on twenty pages is stored once; key on the
             # xref so it is saved once too.
             seen = set()
@@ -214,7 +216,8 @@ def op_images(payload, out_dir):
                         skipped += 1
                         continue
                     ext = image.get("ext") or "png"
-                    path = unique_out_path(out_dir, f"{stem}_p{page.number + 1}_{xref}.{ext}")
+                    suffix = "_hidden" if xref in hidden else ""
+                    path = unique_out_path(out_dir, f"{stem}_p{page.number + 1}_{xref}{suffix}.{ext}")
                     with open(path, "wb") as handle:
                         handle.write(image["image"])
                     files.append(describe(path))

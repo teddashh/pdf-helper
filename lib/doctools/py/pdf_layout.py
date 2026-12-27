@@ -8,9 +8,13 @@ so nothing about the original can shift.
 import math
 import os
 import re
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pdf_flatten
+import pdf_hidden_images
 import pymupdf as fitz
 from _pdfutil import (
     describe,
@@ -159,27 +163,114 @@ def _stamp_page(page, text, font, options):
     )
 
 
+def _watermark_logo(item, options):
+    """Decode a single uploaded logo once. Never resolve an asset path from options."""
+    from pdf_stamp import _as_png, _fade, _turn
+    from PIL import Image, ImageOps
+
+    def mm(key, default, minimum):
+        value = options.get(key, default)
+        if type(value) not in (int, float) or not minimum <= value <= 200:
+            raise WorkerError(f"'{key}' must be between {minimum} and 200 mm", "bad_options")
+        return value * MM
+
+    size = mm("size_mm", 60, 10)
+    gap = mm("gap_mm", 30, 0)
+    try:
+        with Image.open(item["path"], formats=("PNG", "JPEG", "BMP", "WEBP", "TIFF", "GIF")) as source:
+            if source.width * source.height > 16_000_000 or max(source.size) > 10_000:
+                raise WorkerError("watermark image exceeds 16 MP or 10000 pixels per side", "bad_image")
+            if getattr(source, "is_animated", False):
+                raise WorkerError("use a still, single-frame watermark image", "bad_image")
+            # Even at the maximum physical size this preserves 300 DPI and
+            # bounds the diagonal bitmap allocated by rotate(expand=True).
+            source.thumbnail((2400, 2400))
+            image = ImageOps.exif_transpose(source).convert("RGBA")
+    except WorkerError:
+        raise
+    except Exception as exc:
+        raise WorkerError("could not read the watermark image", "bad_image") from exc
+    image.info.clear()
+    image = _fade(image, _int(options, "opacity", 15, 3, 100))
+    if not image.getchannel("A").getbbox():
+        raise WorkerError("the watermark image is transparent", "bad_image")
+    # Match the text watermark angle. Size describes the unrotated long edge.
+    scale = size / max(image.size)
+    image = _turn(image, -_int(options, "angle", 45, -90, 90))
+    return _as_png(image), image.width * scale, image.height * scale, gap
+
+
+def _place_logo(page, logo, tiled, xref, remaining):
+    """Centre a grid of complete logos, reusing a single PDF image per document."""
+    png, width, height, gap = logo
+    rect = page.rect
+    scale = min(1, rect.width / width, rect.height / height)
+    width, height = width * scale, height * scale
+    dx, dy = width + gap, height + gap
+    columns = max(1, math.floor((rect.width + gap) / dx)) if tiled else 1
+    rows = max(1, math.floor((rect.height + gap) / dy)) if tiled else 1
+    count = columns * rows
+    if count > min(1000, remaining):
+        raise WorkerError("too many tiles; increase image size or gap, or select fewer pages", "bad_options")
+    left = rect.x0 + (rect.width - columns * dx + gap) / 2
+    top = rect.y0 + (rect.height - rows * dy + gap) / 2
+    for row in range(rows):
+        y = top + row * dy
+        for column in range(columns):
+            x = left + column * dx
+            box = to_page_rect(page, fitz.Rect(x, y, x + width, y + height))
+            xref = page.insert_image(box, xref=xref, stream=None if xref else png, rotate=page.rotation)
+    return xref, remaining - count
+
+
 def op_watermark(payload, out_dir):
-    """Stamp text across the pages, diagonally or tiled, over a batch of files."""
+    """Stamp text or one uploaded image across a batch of PDFs."""
     options = payload.get("options") or {}
+    items = _items(payload)
+    mode = options.get("mode", "text")
     text = str(options.get("text") or "").strip()
-    if not text:
+    logo = None
+    if mode == "image":
+        images = [item for item in items if item.get("kind") != "pdf"]
+        items = [item for item in items if item.get("kind") == "pdf"]
+        if len(images) != 1 or not items:
+            raise WorkerError("add one image and at least one PDF", "bad_options")
+        logo = _watermark_logo(images[0], options)
+    elif mode == "text" and text:
+        font = font_for(text)
+    else:
         raise WorkerError("type the watermark text", "bad_options")
-    font = font_for(text)
 
     files = []
+    flatten = options.get("flatten", False)
+    if not isinstance(flatten, bool):
+        raise WorkerError("invalid flatten option", "bad_options")
+    hidden = 0
     stamped = 0
-    items = _items(payload)
+    flatten_budget = 100 * 1024 * 1024
+    remaining = 20_000
     for position, item in enumerate(items):
         progress(int(position / len(items) * 95), os.path.basename(str(item.get("name") or "")))
         doc = open_pdf(item.get("path"), item.get("password"))
         try:
             indices = parse_pages(options.get("pages"), doc.page_count)
+            xref = 0
+            if not flatten:
+                hidden += len(pdf_hidden_images.find(doc))
             for index in indices:
-                _stamp_page(doc[index], text, font, options)
+                if logo:
+                    xref, remaining = _place_logo(doc[index], logo, options.get("layout") == "tiled", xref, remaining)
+                else:
+                    _stamp_page(doc[index], text, font, options)
                 stamped += 1
             path = unique_out_path(out_dir, _output_name(options, items, item, "watermark"))
-            doc.save(path, **SAVE)
+            if flatten:
+                with tempfile.TemporaryDirectory(dir=out_dir) as scratch:
+                    source = Path(scratch) / "stamped.pdf"
+                    doc.save(source, **SAVE)
+                    flatten_budget = pdf_flatten.flatten(source, Path(path), options.get("dpi", 200), flatten_budget)
+            else:
+                doc.save(path, **SAVE)
             files.append(describe(path))
         finally:
             doc.close()
@@ -194,6 +285,8 @@ def op_watermark(payload, out_dir):
                     [
                         [_t("Files stamped", "處理檔案數"), str(len(files))],
                         [_t("Pages stamped", "已加浮水印頁數"), str(stamped)],
+                        *([[_t("Check hidden images before sharing", "分享前請檢查未顯示圖片"), str(hidden)]]
+                          if hidden else []),
                     ],
                 )
             ]

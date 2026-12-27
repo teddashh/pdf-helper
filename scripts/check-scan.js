@@ -76,6 +76,13 @@ async function checkScan() {
         assert.equal(jobs.length,first+index+1,"next step started before approval");
         assert.equal(jobs.at(-1),tool);
         assert.equal(previews.length,jobs.length);
+        if (tool==="pdf-ocr") {
+          assert.match(await page.textContent(".wf-extracted"),/PURCHASE\s+ORDER/);
+          assert.match(await page.textContent("#wf-proof"),/Confidence/);
+          await page.fill(".wf-jump input","2");
+          await page.click(".wf-jump button");
+          await page.waitForFunction(()=>globalThis.document.querySelector(".wf-extracted")?.textContent.includes("Original clause 20"));
+        }
         const bytes = await previews.at(-1).body();
         assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
         fs.writeFileSync(resultPath(tool),bytes);
@@ -87,6 +94,10 @@ async function checkScan() {
       assert(fs.readFileSync(await file.path()).equals(fs.readFileSync(resultPath(tools.at(-1)))));
     }
 
+    await page.selectOption("#wf-preset","repair");
+    const choices = steps.first().getByLabel("Paper corners").locator("option");
+    assert.deepEqual(await choices.evaluateAll(items=>items.map(item=>item.getAttribute("value"))),["off","auto"]);
+    assert.equal(await steps.last().locator(".wf-tool").inputValue(),"pdf-ocr");
     await page.selectOption("#wf-preset","scan");
     await steps.nth(1).getByLabel("Paper size").selectOption("letter");
     await steps.nth(2).getByLabel("Footer").fill("Record {n}");
@@ -133,7 +144,50 @@ async function checkScan() {
     assert.match((await probe("dump",handout)).pages[0].text,/Original clause 20/);
     assert.equal(uploads,2);
     assert.equal(stages,7);
+
+    // Run without review on mobile. Findings should outlive the workflow dialog.
+    await page.setViewportSize({width:390,height:844});
+    const privateFile = resultPath("private");
+    await probe("make_lines",privateFile,{font:"china-t",pages:[["證號A123456789先生"],[]]});
+    await page.setInputFiles("#wf-batch",privateFile);
+    await page.selectOption("#wf-preset","privacy");
+    await page.uncheck("#wf-review");
+    await page.click("#wf-run");
+    await page.waitForSelector(".wf-download");
+    await page.waitForSelector("#wf-cancel",{state:"hidden"});
+    assert.match(await page.textContent("#wf-status"),/Review required/);
+    assert.deepEqual(jobs.slice(-2),["deident","submission-check"]);
+    assert.equal(uploads,3);
+    assert.equal(stages,8);
+    await page.click("#wf-close");
+    await page.click("#wf-open");
+    assert.equal(await page.locator("#wf-results .wf-quality.attention").count(),2);
+    const summary = await page.textContent("#wf-results");
+    assert.match(summary,/Review or OCR pages 2/);
+    assert.doesNotMatch(summary,/A123456789/);
+    const [redacted] = await Promise.all([page.waitForEvent("download"),page.click(".wf-download")]);
+    assert.doesNotMatch((await probe("dump",await redacted.path())).pages[0].text,/A123456789/);
+    assert(await page.evaluate(()=>{
+      const pane = globalThis.document.getElementById("wf-dialog");
+      return pane.scrollWidth<=pane.clientWidth;
+    }));
+    await page.click("#wf-clear");
+    await page.setInputFiles("#wf-batch",privateFile);
+    await page.setInputFiles("#wf-settings",{
+      name:"retry.json",mimeType:"application/json",
+      buffer:Buffer.from(JSON.stringify({version:1,steps:[{tool:"pdf-ocr",options:{pages:"2"}}]}))
+    });
+    await page.waitForFunction(()=>globalThis.document.querySelector("#wf-status").textContent.includes("Settings loaded"));
+    await page.click("#wf-run");
+    await page.waitForSelector(".wf-download");
+    await page.waitForSelector("#wf-cancel",{state:"hidden"});
+    assert.match(await page.textContent("#wf-status"),/Review required/);
+    const coverage = await page.textContent("#wf-results .wf-quality.attention");
+    assert.match(coverage,/Outside selection · 1/);
+    assert.match(coverage,/No readable text · 2/);
+    assert.match(coverage,/Retry selected pages/);
     assert.deepEqual(errors,[]);
+    console.log("Mobile batch preflight, private text removal, page navigation and OCR retry reports verified.");
     console.log("Cold Studio ready in",startup,"ms. Nine PDF operations verified with two uploads, seven handoffs and nine approvals.");
     console.log("Bilingual scan, searchable text, numbering, frame, watermark, rotation and print geometry passed. Compression:",before,"→",after,"bytes.");
   } finally {

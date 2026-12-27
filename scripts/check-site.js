@@ -34,7 +34,7 @@ async function checkSite() {
       for (const locale of ["en", "zh-Hant"]) {
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
-        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.2.0"]');
+        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.3.0"]');
         assert.equal(await source.textContent(), locale === "en" ? "Source code · AGPL-3.0" : "原始碼 · AGPL-3.0");
         assert.equal(await page.locator("article").count(), TOOLS.length);
         assert.equal(await page.locator("#ps-layout option").count(),25);

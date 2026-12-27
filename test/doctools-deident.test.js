@@ -390,3 +390,43 @@ test("same-named PDFs keep both redacted outputs", async () => {
     ["same_masked.pdf", "same_masked (2).pdf"],
   );
 });
+
+test("Chinese labels and soft wraps do not hide a national ID or eat a longer SKU", async () => {
+  const original = "證號A123456789先生 證號Ａ１２３４５６７８９ AB00000001先生\nA12345\n6789\nA123456789Z XM-A123456780";
+  const {text, report} = await maskText(original, { style:"remove", detect:["id"] });
+  assert.equal(counted(report,"National ID"),4);
+  assert.match(text,/證號先生/);
+  assert.match(text,/A123456789Z XM-A123456780/);
+});
+
+test("PDF preview exposes per-hit references without source values and writes no output", async () => {
+  const file = {path:path.join(work,"zh.pdf"), name:"zh.pdf",kind:"pdf"};
+  await probe({op:"make_lines",path:file.path,font:"china-t",
+    pages:[["證號A123456789先生","證號：A123456789","A123456789Z"],["A12345","6789"],[]]});
+  const options = {detect:["id"],style:"remove"};
+  const previewDir = outDir("preview");
+  const preview = await deident({op:"run",inputs:[file],options:{...options,preview:true},outDir:previewDir});
+  assert.deepEqual(preview.files,[]);
+  assert.deepEqual(fs.readdirSync(previewDir),[]);
+  assert.doesNotMatch(JSON.stringify(preview.report),/123456789/);
+  const locations = section(preview.report,"PDF locations").rows;
+  assert.equal(locations.length,3);
+  const code=locations[1][0];
+  const {result,out}=await maskPdf(file,{...options,preserve:[code]});
+  const {pages}=await probe({op:"dump",path:out.path});
+  assert.match(pages[0].text,/證號：A123456789/);
+  assert.match(pages[0].text,/A123456789Z/);
+  assert.doesNotMatch(pages[0].text,/證號A123456789/);
+  assert.doesNotMatch(pages[1].text,/12345|6789/);
+  assert.equal(pair(result.report,"Output review","Retained matches"),"1");
+  assert.equal(pair(result.report,"Output review","Pages without text in source"),"1");
+  await assert.rejects(maskPdf(file,{...options,preserve:["unknown"]}),/preview/);
+});
+
+test("a text-only detector preview leaves the original values out of history", async () => {
+  const source = textFile("mary@example.com");
+  const result = await deident({op:"text",inputs:[source],options:{preview:true},outDir:outDir("preview-text")});
+  assert.deepEqual(result.files,[]);
+  assert.equal(counted(result.report,"Email address"),1);
+  assert.doesNotMatch(JSON.stringify(result.report),/mary/);
+});

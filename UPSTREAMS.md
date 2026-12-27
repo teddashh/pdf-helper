@@ -1,6 +1,6 @@
 # PDF dependencies and references
 
-Reviewed on 2026-12-24. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
+Reviewed on 2026-12-26. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
 
 ## Runtime
 
@@ -31,13 +31,16 @@ For each upgrade, fetch the pinned npm tarball with `npm pack --ignore-scripts` 
 
 ## Feature comparisons
 
-The original toolbox reference, [jt-doc-tools v1.17.91](https://github.com/jasoncheng7115/jt-doc-tools/commit/f8143ca3a45cf4a78c0625107ad7d687411a263e), updated large-file handling, audit records and upload restrictions. Its incoming correspondence reader belongs to a separate document platform. Studio runs its own PDF workers and checks ownership, upload limits and workflow settings before accepting new input.
+[jt-doc-tools 1.17.97](https://github.com/jasoncheng7115/jt-doc-tools/tree/cb41f55b310c8a5252dd6bd42972bcec9fcca599) supersedes the earlier 1.17.91 reference. The AGPL-3.0 source of `pdf_hidden_images.py` and `pdf_flatten.py` is adapted in [our workers](lib/doctools/py/). Local changes bound previews, version scanning and rendering, support nonzero PDF generations and verify visible content before returning a cleaned file. The image watermark worker uses owned uploads. [Optional companion](docs/jt.md) builds the full source at the recorded commit. Its administrative features, languages, upload scanners and MCP endpoints remain in that separate application with their own settings.
 
-The following public repositories were active or unarchived at inspection. The new tools use the existing Python worker interface and renderer. No code, interface assets or server components were copied from reference applications.
+[jsQR 1.4.0](https://www.npmjs.com/package/jsqr/v/1.4.0) powers the isolated QR worker. The [decoder](public/studio/vendor/jsQR.js) has SHA-256 `bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859` and an [Apache-2.0 license](public/studio/vendor/LICENSE-jsQR).
+
+The following projects provided implementation comparisons. The Studio workflow uses a constrained operation list, page references are remapped on export and the browser worker owns the output file.
 
 | Project | Default branch commit | Comparison point |
 |---|---|---|
-| [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | `0d61fc372087` | Grouping PDF operations and showing required capabilities |
+| [storytold/pdfcraft](https://github.com/storytold/pdfcraft) | `7fa332bdffdd` | Command routing and carrying links and bookmarks across imports |
+| [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | `8e6dbb291d4a` | Grouping PDF operations and showing required capabilities |
 | [alam00000/bentopdf](https://github.com/alam00000/bentopdf) | `6436bf48791f` | Searchable catalogue and local processing |
 | [pdfarranger/pdfarranger](https://github.com/pdfarranger/pdfarranger) | `086de613894a` | Page order, rotations and splitting spreads |
 | [torakiki/pdfsam](https://github.com/torakiki/pdfsam) | `bb49b8710d16` | Alternating front and back scan stacks |

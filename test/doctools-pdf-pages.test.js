@@ -330,3 +330,19 @@ test("merge keeps editable fields, links and annotations in a multi-page form", 
   assert.strictEqual(pair(report, "Summary", "External links"), "1");
   assert.strictEqual(pair(report, "Summary", "Annotations"), "2");
 });
+
+test("disjoint ranges remap outlines and jump links in extracted, split and merged PDFs", async()=>{
+  const file = {name:"outline.pdf",path:path.join(work,"outline.pdf")};
+  await probe({op:"nav_sample",path:file.path});
+  for (const op of ["select","split","merge"]) {
+    const merge = op==="merge";
+    const result=await pdf({op,inputs:merge?[B,{...file,pages:"1,3"}]:[file],outDir:outDir(op),
+      options:{pages:"1,3",splitBy:"ranges",ranges:["1,3","1"],bookmarkPerFile:true}});
+    const check=async i=>probe({op:"nav_dump",path:result.files[i].path});
+    const details=await check(0);
+    const offset=merge?2:0;
+    assert.deepEqual(details.links,[[offset+1,offset+2]]);
+    assert.deepEqual(details.toc.slice(-2),[[merge?2:1,"Chapter",offset+1],[merge?3:2,"Details",offset+2]]);
+    if (op==="split") assert.deepEqual(await check(1),{toc:[[1,"Chapter",1]],links:[]});
+  }
+});

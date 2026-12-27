@@ -54,6 +54,28 @@ def einvoice_items(detail):
 
 def handle(payload):
     op = payload["op"]
+    if op == "hidden_picture":
+        with fitz.open() as doc:
+            page = doc.new_page()
+            page.insert_text((70, 72), "Visible")
+            pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 100, 100), False)
+            pix.clear_with(145)
+            page.insert_image(fitz.Rect(600, 0, 700, 100), pixmap=pix)
+            doc.save(payload["path"])
+        return {}
+    if op == "nav_sample":
+        with fitz.open() as doc:
+            for _ in range(3):
+                doc.new_page()
+            doc.set_toc([[1, "Chapter", 1], [2, "Details", 3]])
+            doc[0].insert_link({"kind": fitz.LINK_GOTO, "from": fitz.Rect(12, 18, 60, 30),
+                                "page": 2, "to": fitz.Point(0, 0)})
+            doc.save(payload["path"])
+        return {}
+    if op == "nav_dump":
+        with fitz.open(payload["path"]) as doc:
+            return {"toc": doc.get_toc(), "links": [[p.number + 1, link["page"] + 1] for p in doc
+                    for link in p.get_links() if link["kind"] == fitz.LINK_GOTO]}
     if op == "unique_names":
         from _pdfutil import unique_out_path
 
@@ -346,7 +368,7 @@ def handle(payload):
                     (payload.get("x", 60), y),
                     line,
                     fontsize=payload.get("size", 13),
-                    fontname="helv",
+                    fontname=payload.get("font", "helv"),
                 )
                 y += 26
             page.set_rotation(int(payload.get("rotation", 0)) % 360)
@@ -552,6 +574,33 @@ def handle(payload):
         doc.save(payload["path"])
         doc.close()
         return {"path": payload["path"]}
+    if op == "make_radio_group":
+        with fitz.open() as doc:
+            page = doc.new_page()
+            def add(obj):
+                x = doc.get_new_xref()
+                doc.update_object(x, obj)
+                return x
+            parent = add("<</FT/Btn/T(Region)/Ff 32768/V/Off>>")
+            off = add("<</Type/XObject/Subtype/Form/BBox[0 0 16 16]>>")
+            doc.update_stream(off, b"q Q")
+            on = add("<</Type/XObject/Subtype/Form/BBox[0 0 16 16]>>")
+            doc.update_stream(on, b"0 0 16 16 re f")
+            kids = []
+            for name, x in [("North", 20), ("South", 60)]:
+                child = add(f"<</Type/Annot/Subtype/Widget/Rect[{x} 30 {x+16} 46]/Parent {parent} 0 R"
+                            f"/AS/Off/AP<</N<</{name} {on} 0 R/Off {off} 0 R>>>>>>")
+                kids.append(f"{child} 0 R")
+            refs = "[" + " ".join(kids) + "]"
+            doc.xref_set_key(parent, "Kids", refs)
+            doc.xref_set_key(page.xref, "Annots", refs)
+            doc.xref_set_key(doc.pdf_catalog(), "AcroForm", f"<</Fields[{parent} 0 R]>>")
+            doc.save(payload["path"])
+        return {}
+    if op == "radio_state":
+        with fitz.open(payload["path"]) as doc:
+            states = [doc.xref_get_key(w.xref, "AS")[1][1:] for page in doc for w in page.widgets()]
+            return {"selected": [s for s in states if s != "Off"]}
     if op == "make_form":
         # An AcroForm with one of each kind of field worth filling in.
         doc = fitz.open()

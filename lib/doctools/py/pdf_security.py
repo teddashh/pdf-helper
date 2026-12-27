@@ -12,10 +12,12 @@ picks the language. Use the pair for wording we chose, and a plain string for
 content that came out of the document.
 """
 
+import hashlib
 import os
 import re
 import secrets
 
+import pdf_hidden_images
 import pymupdf as fitz
 from _pdfutil import (
     describe,
@@ -503,6 +505,23 @@ def _launch_actions(doc, annotation_xref):
     return found
 
 
+def _proof_pages(doc):
+    """Bounded visual guard independent of the resource walker."""
+    budget = 180_000_000
+    proof = []
+    for page in doc:
+        w, h = page.rect.width, page.rect.height
+        if not 0 < max(w, h) <= 1_000_000 or min(w, h) <= 0:
+            raise WorkerError("invalid page dimensions", "render_limit")
+        scale = min(2, 1024 / max(w, h))
+        budget -= (int(w * scale) + 1) * (int(h * scale) + 1)
+        if budget < 0:
+            raise WorkerError("split the document to verify image removal", "render_limit")
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False, annots=True)
+        proof.append((pix.width, pix.height, hashlib.sha256(pix.samples_mv).digest()))
+    return proof
+
+
 def op_hidden_scan(payload, out_dir):
     """Report scripts, embedded files, external actions and invisible text."""
     item = _one(payload)[0]
@@ -552,6 +571,17 @@ def op_hidden_scan(payload, out_dir):
             for annot in page.annots()
         ]
 
+        options = payload.get("options") or {}
+        for flag in ("removeImages", "thumbnails"):
+            if not isinstance(options.get(flag, False), bool):
+                raise WorkerError("invalid image options", "bad_options")
+        with open(item["path"], "rb") as original:
+            images = pdf_hidden_images.scan(doc, original.read(), with_thumbs=options.get("thumbnails", False))
+        names = {
+            "unused": _t("Unused resource", "未繪製資源"), "orphan": _t("Unreferenced", "未引用"),
+            "thumbnail": _t("Embedded thumbnail", "內嵌縮圖"), "outside-page": _t("Outside page", "頁外"),
+            "tiny": _t("Nearly invisible", "極小圖片"), "old-version": _t("Previous revision", "舊版本"),
+        }
         sections = [
             _pairs(
                 "Summary",
@@ -568,6 +598,16 @@ def op_hidden_scan(payload, out_dir):
             )
         ]
         page = _t("Page", "頁")
+        sections[0]["rows"].append([_t("Hidden images", "未顯示的圖片"), str(len(images))])
+        if images:
+            rows = []
+            for entry in images[:500]:
+                preview = entry.get("thumb")
+                rows.append([", ".join(map(str, entry["pages"][:30])) or "—", names[entry["reason"]],
+                             f"{entry['width']}×{entry['height']}", {"thumbnail": preview} if preview else "—"])
+            sections.append(_table("Hidden images (first 500)", "未顯示的圖片（前 500 筆）",
+                                   [_t("Page", "頁"), _t("Reason", "原因"), _t("Pixels", "像素"),
+                                    _t("Preview", "預覽")], rows))
         if scripts:
             sections.append(
                 _table("Scripts and open actions", "腳本與啟動動作", [_t("Where", "位置"), _t("What", "內容")], scripts)
@@ -592,6 +632,19 @@ def op_hidden_scan(payload, out_dir):
             sections.append(_table("3D / media objects", "3D 與多媒體物件", [page, _t("Type", "類型")], media))
         if len(sections) == 1:
             sections.append(_note("Nothing found", "未發現問題", "No hidden content was found in this file.", "這個檔案沒有發現隱藏內容。"))
+
+        if options.get("removeImages"):
+            proof = _proof_pages(doc)
+            pdf_hidden_images.remove(doc)
+            path = out_path(out_dir, "inspected.pdf")
+            doc.save(path, garbage=4, deflate=True)
+            with open_pdf(path) as result:
+                if proof != _proof_pages(result):
+                    raise WorkerError("image removal changed visible content; no copy returned", "bad_options")
+                remaining = len(pdf_hidden_images.find(result))
+            sections.append(_pairs("Reopened copy", "重開副本檢查",
+                                   [[_t("Remaining hidden images", "剩餘未顯示圖片"), str(remaining)]]))
+            return {"report": {"sections": sections}, "files": [describe(path)]}
 
         return {"report": {"sections": sections}}
     finally:

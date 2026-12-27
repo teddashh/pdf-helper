@@ -11,8 +11,10 @@ black box on top leaves the words underneath, selectable and copyable, which is
 the classic way a redacted document leaks anyway.
 """
 
+import hashlib
 import os
 import re
+from collections import Counter
 
 import pymupdf as fitz
 from _pdfutil import (
@@ -57,7 +59,7 @@ def _stem(name):
 
 def valid_id(text):
     """Whether a national ID or resident number passes its check digit."""
-    body = text.upper()
+    body = text.upper().replace("\r", "").replace("\n", "")
     if len(body) != 10 or body[0] not in ID_LETTERS:
         return False
     head = ID_LETTERS.index(body[0]) + 10
@@ -107,8 +109,14 @@ def valid_card(text):
 
 # Each rule is (key, English name, Chinese name, pattern, extra check).
 # The patterns are deliberately loose; the check digit does the deciding.
+# Han letters count as regex word characters. Limit ID boundaries to the
+# identifier alphabet and retain offsets when normalizing full-width digits.
+WIDTH = str.maketrans({c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)})
+NATIONAL_ID = re.compile(
+    r"(?<![A-Za-z0-9])[A-Za-z](?:\r?\n)?[A-Za-z0-9](?:(?:\r?\n)?[0-9]){8}(?![A-Za-z0-9])"
+)
 RULES = [
-    ("id", "National ID", "身分證字號", re.compile(r"\b[A-Za-z][A-Za-z0-9]\d{8}\b"), valid_id),
+    ("id", "National ID", "身分證字號", NATIONAL_ID, valid_id),
     ("vat", "Company number", "統一編號", re.compile(r"(?<!\d)\d{8}(?!\d)"), valid_vat),
     ("card", "Payment card", "信用卡號", re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)"), valid_card),
     ("mobile", "Mobile number", "手機號碼", re.compile(r"(?<!\d)09\d{2}[- ]?\d{3}[- ]?\d{3}(?!\d)"), None),
@@ -191,18 +199,21 @@ def _scan(text, rules):
     Rules are applied in order and a later rule may not claim a span an earlier
     one already took, so a company number inside a card number stays a card.
     """
-    taken = []
+    taken = bytearray(len(text))
+    text = text.translate(WIDTH) if not text.isascii() else text
     hits = []
     for rule in rules:
         for match in rule[3].finditer(text):
             start, end = match.span()
-            if any(start < t_end and end > t_start for t_start, t_end in taken):
+            if taken.find(b"\1", start, end) >= 0:
                 continue
             found = match.group()
             check = rule[4]
             if check and not check(found):
                 continue
-            taken.append((start, end))
+            taken[start:end] = b"\1" * (end - start)
+            if rule[0] == "id":
+                found = found.replace("\r", "").replace("\n", "")
             hits.append((start, end, found, rule))
     hits.sort(key=lambda h: h[0])
     return hits
@@ -284,6 +295,10 @@ def op_text(payload, out_dir):
     for _, _, _, rule in hits:
         counts[rule[0]] = counts.get(rule[0], 0) + 1
 
+    if options.get("preserve"):
+        raise WorkerError("preview references apply to PDFs only", "bad_options")
+    if options.get("preview"):
+        return {"files": [], "report": {"sections": [_counts_section(counts, rules)]}}
     progress(80, "writing")
     path = out_path(
         out_dir,
@@ -345,112 +360,171 @@ def _draw(page, box, text, room, black):
     )
 
 
+def _locations(page, text, hits):
+    """Map each matched character range back to its own line boxes.
+
+    A page-wide search for the same string would also erase unrelated SKUs,
+    repeated matches intentionally retained by a reviewer and nearby labels.
+    """
+    flags = fitz.TEXTFLAGS_TEXT
+    lines = []
+    plain = []
+    offset = 0
+    for block in page.get_text("rawdict", flags=flags)["blocks"]:
+        for line in block.get("lines", []):
+            chars = [c for span in line["spans"] for c in span["chars"]]
+            plain.append("".join(c["c"] for c in chars) + "\n")
+            lines.append((offset, chars))
+            offset += len(plain[-1])
+    if "".join(plain) != text:
+        raise WorkerError("text positions disagree with the PDF, inspect the source", "unplaceable")
+
+    at = 0
+    for start, end, found, rule in hits:
+        boxes = []
+        while at < len(lines) and lines[at][0] + len(lines[at][1]) <= start:
+            at += 1
+        i = at
+        while i < len(lines) and lines[i][0] < end:
+            offset, chars = lines[i]
+            rect = fitz.Rect()
+            for char in chars[max(0, start - offset):end - offset]:
+                rect |= fitz.Rect(char["bbox"])
+            if not rect.is_empty:
+                boxes.append(rect)
+            i += 1
+        if not boxes:
+            raise WorkerError("could not locate personal data on the page", "unplaceable")
+        yield start, found, rule, boxes
+
+
 def op_document(payload, out_dir):
-    """Redact personal data out of a PDF, removing the text rather than hiding it."""
-    items = payload.get("inputs") or []
+    items = payload.get("inputs")
     if not isinstance(items, list) or not items:
         raise WorkerError("no input files", "no_input")
     options = payload.get("options") or {}
     rules = _chosen(options)
     style = _style(options)
-    black = bool(options.get("blackBars"))
+    preview = options.get("preview", False)
+    preserve = set(options.get("preserve") or [])
+    if preview and preserve:
+        raise WorkerError("preview the current document before keeping matches", "bad_options")
 
-    files = []
-    counts = {}
-    total = 0
-    for position, item in enumerate(items):
-        path, total = _redact(item, out_dir, options, rules, style, black, counts, total, position, len(items))
-        files.append(describe(path))
+    files, locations = [], []
+    counts = Counter()
+    audit = Counter()
+    for position, item in enumerate(items, 1):
+        path = _redact(item, out_dir, options, rules, style, counts, audit, locations, preserve, position, len(items))
+        if path:
+            files.append(describe(path))
+    if preserve:
+        raise WorkerError("unknown or outdated preview code, preview the current files again", "bad_options")
 
     rows = [
-        [_t("Items redacted", "已塗銷筆數"), str(sum(counts.values()))],
-        [_t("Places on the page", "頁面塗銷處"), str(total)],
+        [_t("Matches", "偵測筆數") if preview else _t("Items redacted", "已塗銷筆數"), str(sum(counts.values()))],
+        [_t("Places on the page", "頁面位置數"), str(audit["places"])],
     ]
     if len(items) > 1:
-        rows.insert(0, [_t("Files redacted", "已處理檔案數"), str(len(items))])
+        rows.insert(0, [_t("Files inspected", "檢查檔案數") if preview else _t("Files redacted", "已處理檔案數"), str(len(items))])
+    checks = [
+        [_t("Source pages checked", "原稿已檢查頁數"), str(audit["checked"])],
+        [_t("Pages outside selection", "未選取頁數"), str(audit["outside"])],
+        [_t("Pages without text in source", "原稿無文字頁數"), str(audit["empty"])],
+        [_t("Pages with images to inspect", "需人工檢查影像頁數"), str(audit["images"])],
+    ]
+    if not preview:
+        checks.extend([
+            [_t("Retained matches", "指定保留筆數"), str(audit["kept"])],
+            [_t("Matches on reopening selected pages", "重開成品後選取頁面偵測筆數"), str(audit["remaining"])],
+        ])
+    sections = [
+        _pairs("Result", "結果", rows),
+        _pairs("Source review", "原稿複核", checks) if preview else _pairs("Output review", "成品複核", checks),
+        {"title": _t("Scope", "檢查範圍"), "type": "note", "text": _t(
+            "Only selected patterns in PDF text were checked. Inspect images, form fields, comments, attachments, "
+            "other pages and document properties separately. Run the pre-submission check before sharing.",
+            "僅檢查 PDF 文字層中的指定類型。影像、表單、註解、附件、其他頁面及文件屬性需另行確認。分享前請執行送件前檢核。",
+        )},
+        _counts_section(counts, rules),
+    ]
+    if locations:
+        sections.append({
+            "title": _t("PDF locations", "PDF 位置"), "type": "table",
+            "columns": [_t("Code", "代碼"), _t("File #", "檔案序號"), _t("Page", "頁碼"),
+                        _t("Kind", "類型"), _t("Left / top", "左側 / 頂端")],
+            "rows": locations,
+        })
+    if audit["truncated"]:
+        sections.append({"title": _t("First 500 matches", "前 500 處"), "type": "note", "text": _t(
+            "Narrow the page range to review the remaining matches.",
+            "請縮小頁面範圍，檢視其餘偵測項目。",
+        )})
+    privacy = {key: audit[key] for key in ("images", "empty", "outside", "remaining", "places")}
+    return {"files": files, "report": {"sections": sections, "privacy": privacy}}
 
-    return {
-        "files": files,
-        "report": {
-            "sections": [
-                _pairs("Result", "結果", rows),
-                _counts_section(counts, rules),
-                {
-                    "title": _t("Note", "說明"),
-                    "type": "note",
-                    "text": _t(
-                        "The text was removed from the file, not covered up, so it "
-                        "cannot be selected or copied out of the result.",
-                        "文字已自檔案中移除，而非以色塊遮蓋，因此無法從輸出檔中選取或複製。",
-                    ),
-                },
-            ]
-        },
-    }
 
-
-def _redact(item, out_dir, options, rules, style, black, counts, total, position, of):
-    """Redact one PDF, adding what it found to the running `counts` and `total`."""
-    doc = open_pdf(item.get("path"), item.get("password"))
-    try:
+def _redact(item, out_dir, options, rules, style, counts, audit, locations, preserve, position, of):
+    black = bool(options.get("blackBars"))
+    preview = options.get("preview", False)
+    # A preserve code is only valid for this input's exact bytes and location.
+    with open(item["path"], "rb") as source:
+        identity = hashlib.file_digest(source, "sha256").digest()
+    with open_pdf(item["path"], item.get("password")) as doc:
         indices = parse_pages(options.get("pages"), doc.page_count)
+        audit["checked"] += len(indices)
+        audit["outside"] += len(doc) - len(indices)
         for count, index in enumerate(indices):
-            progress(int((position + count / max(1, len(indices))) / of * 85), f"page {index + 1}")
+            progress(int((position - 1 + count / len(indices)) / of * 90), f"page {index + 1}")
             page = doc[index]
-            hits = _scan(page.get_text(), rules)
+            text = page.get_text()
+            audit["empty"] += not text.strip()
+            audit["images"] += bool(page.get_images() or page.get_image_info())
+            hits = _scan(text, rules)
             if not hits:
                 continue
-            # Read before redacting: applying the redactions is what deletes
-            # the text, so afterwards there is nothing left to measure against.
             words = [(w[0], w[1], w[3]) for w in page.get_text("words")]
-            marks = []
-            seen = set()
-            for _, _, found, rule in hits:
-                # `search_for` already returns every place the value appears, so
-                # a value that occurs twice would otherwise be redacted twice
-                # over -- and counted twice in the report.
-                if found in seen:
+            marks, seen = [], set()
+            for start, found, rule, boxes in _locations(page, text, hits):
+                key = f"{position}/{index}/{start}/{rule[0]}".encode()
+                code = hashlib.sha256(identity + key).hexdigest()[:16]
+                if preview:
+                    if len(locations) < 500:
+                        box = boxes[0] * page.rotation_matrix
+                        where = f"{box.x0 / page.rect.width:.0%} / {box.y0 / page.rect.height:.0%}"
+                        locations.append([code, position, index + 1, _t(rule[1], rule[2]), where])
+                    else:
+                        audit["truncated"] = True
+                elif code in preserve:
+                    audit["kept"] += 1
+                    preserve.remove(code)
                     continue
-                seen.add(found)
-                boxes = page.search_for(found)
-                if not boxes:
-                    # The text layer runs the words together differently from
-                    # how they are drawn; nothing to redact if it cannot be
-                    # located on the page, and a silent miss would be a leak.
-                    raise WorkerError(
-                        f"found a {rule[1].lower()} on page {index + 1} that could not be "
-                        f"located on the page -- convert the file to a plain PDF and retry",
-                        "unplaceable",
-                    )
-                replacement = _replacement(found, rule, style)
+                if found not in seen:
+                    counts[rule[0]] += 1
+                    seen.add(found)
+                audit["places"] += 1
+                if preview:
+                    continue
                 for box in boxes:
-                    page.add_redact_annot(
-                        box,
-                        fill=(0, 0, 0) if black else (1, 1, 1),
-                        cross_out=False,
-                    )
-                    if replacement:
-                        marks.append((box, replacement, _room(page, box, words)))
-                    total += 1
-                counts[rule[0]] = counts.get(rule[0], 0) + 1
-            # This is the step that actually deletes the underlying text.
-            page.apply_redactions()
-            # Applying a redaction erases everything inside its rectangle, so
-            # the replacement can only be drawn once that has happened.
-            for box, replacement, room in marks:
-                _draw(page, box, replacement, room, black)
-
-        progress(92, "writing")
-        # A chosen name can only belong to one file, so a batch falls back to
-        # naming each output after the PDF it came from.
+                    page.add_redact_annot(box, fill=(0, 0, 0) if black else (1, 1, 1), cross_out=False)
+                replacement = _replacement(found, rule, style)
+                if replacement:
+                    marks.append((boxes[0], replacement, _room(page, boxes[0], words)))
+            if not preview and seen:
+                page.apply_redactions()
+                for box, replacement, room in marks:
+                    _draw(page, box, replacement, room, black)
+        if preview:
+            return None
         name = options.get("outputName") if of == 1 else None
-        path = unique_out_path(
-            out_dir, force_suffix(name or f"{_stem(item.get('name'))}_masked.pdf", "pdf")
-        )
+        path = unique_out_path(out_dir, force_suffix(name or f"{_stem(item.get('name'))}_masked.pdf", "pdf"))
+        if options.get("clearProperties"):
+            doc.set_metadata({})
+            doc.del_xml_metadata()
         doc.save(path, **SAVE)
-        return path, total
-    finally:
-        doc.close()
+    with open_pdf(path) as result:
+        for index in indices:
+            audit["remaining"] += len(_scan(result[index].get_text(), rules))
+    return path
 
 
 def op_run(payload, out_dir):

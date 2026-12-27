@@ -294,3 +294,40 @@ test("refuses a file that is neither a document nor a picture", { timeout: READ_
 test("refuses an empty request rather than producing an empty file", { timeout: READ_MS }, async () => {
   await assert.rejects(() => ocr([]), /no input files/);
 });
+
+test("page 201 is searchable after 200 typed pages and has a measured outcome", {timeout: READ_MS}, async () => {
+  const input=await scanOf({textPages:Array.from({length:200},()=>TYPED.slice(0,3))});
+  const moved=await runWorker("pdf_pages.py",{
+    op:"reorder",inputs:[input],outDir:outDir("moved"),options:{order:"2-201,1"},
+  });
+  const result=await ocr([{...moved.files[0],kind:"pdf"}]);
+  const output=await readBack(result);
+  assert.match(output.pages[200].text,/PURCHASE ORDER/);
+  assert.equal(cell(pair(result.report,"Pages already readable")),"200");
+  assert.equal(cell(pair(result.report,"Pages read")),"1");
+  assert.equal(result.report.ocr[0].ranges.existing,"1-200");
+  assert.equal(result.report.ocr[0].ranges.recognized,"201");
+  assert.ok(result.report.ocr[0].confidence[201]>=70);
+  assert.doesNotMatch(JSON.stringify(result.report),/PURCHASE ORDER|Clause 1/);
+});
+
+test("OCR limits work to selected pages, retains other pages and reports incomplete scope", {timeout: READ_MS},async()=>{
+  const input=await scanOf({pages:2});
+  const result=await ocr([input],{pages:"2"});
+  const output=await readBack(result);
+  assert.equal(output.pages[0].text,"");
+  assert.match(output.pages[1].text,/PURCHASE ORDER/);
+  assert.equal(result.report.ocr[0].ranges.excluded,"1");
+  assert.equal(cell(pair(result.report,"Pages read")),"1");
+  const retry=await ocr([{...result.files[0],kind:"pdf"}],{pages:"1"});
+  const again=await readBack(retry);
+  assert.ok(again.pages.every(p=>p.text.split("PURCHASE ORDER").length===2));
+  await assert.rejects(ocr([input],{pages:"3"}));
+});
+
+test("no readable words marks a review page, even alongside searchable pages",{timeout: READ_MS},async()=>{
+  const result=await ocr([await scanOf({lines:[],textPages:[TYPED]})]);
+  assert.equal(result.report.ocr[0].ranges.empty,"1");
+  assert.equal(result.report.ocr[0].ranges.existing,"2");
+  assert.ok(has(result.report,"Pages to review"));
+});

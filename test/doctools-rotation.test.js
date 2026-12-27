@@ -199,3 +199,15 @@ test("hidden-content scanning compares extracted text in the same rotated space"
   assert.doesNotMatch(JSON.stringify(clean.report), /VISIBLE_ROT90/);
   assert.match(JSON.stringify(found.report), /OFFPAGE_ROT90/);
 });
+
+test("an image watermark stays centred and proportional after flattening a rotated page", async () => {
+  for (const flatten of [false, true]) {
+    const result = await run("pdf_layout.py", "watermark", [chop, blank], {
+      mode: "image", angle: 0, size_mm: 50.8, opacity: 100, flatten, dpi: 100,
+    }, outDir("watermark-logo"));
+    const { normalised } = await bbox(result.files[0], "red");
+    const [x, y] = centre(normalised);
+    assert.ok(Math.abs(x - 0.5) < 0.01 && Math.abs(y - 0.5) < 0.01);
+    assert.ok(normalised[2] - normalised[0] > normalised[3] - normalised[1]);
+  }
+});
