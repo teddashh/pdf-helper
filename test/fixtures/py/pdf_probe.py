@@ -70,6 +70,8 @@ def handle(payload):
             doc.set_toc([[1, "Chapter", 1], [2, "Details", 3]])
             doc[0].insert_link({"kind": fitz.LINK_GOTO, "from": fitz.Rect(12, 18, 60, 30),
                                 "page": 2, "to": fitz.Point(0, 0)})
+            for index, filename in enumerate(payload.get("attachments", [])):
+                doc.embfile_add(f"key-{index}", f"body-{index}".encode(), filename=filename)
             doc.save(payload["path"])
         return {}
     if op == "nav_dump":
