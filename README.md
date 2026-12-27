@@ -2,9 +2,31 @@
 
 [繁體中文](README.zh-TW.md) · [Interactive catalogue](https://teddashh.github.io/pdf-helper/) · [Dependencies and references](UPSTREAMS.md)
 
-Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illustrated field guide or drop in your files. The static site reads and writes PDFs in your browser. [Install locally](#installation) to run the 40 document tools, including OCR, forms, stamps, visual comparison and Office conversion.
+Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illustrated field guide or drop in your files. The static site reads and writes PDFs in your browser. [Install locally](#installation) to run the 41 document tools, including OCR, forms, stamps, visual comparison and Office conversion.
 
 ![Page Studio showing six illustrated PDF pages, page controls and print settings](docs/studio.png)
+
+## Edit a page, process a batch or check a submission
+
+In **Page Studio**, press Ctrl+K or ⌘K to find an action or enter a page number. Select one page and choose **Annotate & sign**. Draw a signature, place text, highlight, outline a region or move a layer. Undo a stroke inside the editor or undo the entire edit after applying it. Save a project to edit individual layers later. PDF downloads preserve the source text and add a visual overlay. A drawn signature has no digital certificate. Covering text leaves it readable underneath.
+
+**Split & name** can use bookmarks, text, blank separators, a specific QR code or a Patch T sheet. Check the page map and download a part or grouped ZIPs. Each ZIP holds up to 12 parts and 60 MiB. QR decoding and markup work in the browser, including on Pages.
+
+### Installed tools
+
+Use the compact catalogue to hide descriptions while keeping warnings visible. The following options work with the local job API below.
+
+| Goal | Tool and options | Verify before sharing |
+|---|---|---|
+| Repair a photograph | `scan-repair` with `{"perspective":"auto","proof":true}` | Drag the four corners for manual correction. Check the comparison before accepting. |
+| Read a long scan | `pdf-ocr` with `{"pages":"201-212"}` | Inspect page text and confidence. Retry the ranges in the report. Each file has 500 page attempts within a shared 26-minute job budget. |
+| Match revisions after an insertion | `pdf-visual-diff` with `{"anchors":"1=2, 3=4"}` | Compare the excerpts and images. Use `{"align":false}` for positional comparison. |
+| Fill a template | `pdf-fill` with one PDF and UTF-8 CSV or JSON, `{"mapping":["name=Customer"],"previewRow":2}` | Supply exact radio export values. Review the sample and row results before setting `"batch":"zip"`. Invalid rows block the archive. Limits are 250 records, 2 MiB of data and 2,500 pages. |
+| Remove sensitive text | `deident` with `{"preview":true}`, then the **Redact & check** workflow | Review hits and exceptions. Recheck the output with `submission-check`. Inspect images, missed text, attachments and forms by hand. |
+| Inspect unused images | `pdf-hidden-scan` with `{"thumbnails":true}` | Previews may contain private material. Removal requires `"removeImages":true` and checks page renders again. Keep the original. |
+| Tile a logo | `pdf-watermark` with one image and PDFs, `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` makes every page a picture, including pages outside the watermark range. Text search, links and form interactivity are lost. |
+
+[Run the optional JT Doc Tools companion](docs/jt.md) for the full upstream application with separate accounts and storage. Its services and external integrations stay off until configured. Pages has no document server.
 
 ## Page Studio
 
@@ -138,7 +160,7 @@ npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-The release passed 632 tests. An independent PDF reader verified all 24 sheet layouts, page text, rotations, omitted pages, link targets and nested bookmarks. Chromium submitted all 27 PDF and 5 conversion tools and read back their files or reports. Pages passed English and Traditional Chinese checks at 320, 390, 768, 1,024 and 1,440 px. The app has 106 message pairs, 126,713 bytes of top-level assets and 5,258,041 bytes in Studio, including the browser engines and font resources.
+Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.3.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
 
 The two-part scan and print check exercised all nine operations with two uploads, seven server-side handoffs and nine approvals. Downloads matched approved previews byte for byte. Twelve concurrent submissions covered cancellation, a process restart and exact retrieval of a completed PDF.
 
@@ -171,6 +193,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## License and source
 
-The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.2.0 source](https://github.com/teddashh/pdf-helper/tree/v1.2.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.3.0 source](https://github.com/teddashh/pdf-helper/tree/v1.3.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
 
 Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md#browser-engines) and the license files distributed with each resource. The license above does not apply to documents you process.
