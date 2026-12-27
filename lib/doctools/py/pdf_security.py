@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 
+import pdf_flatten
 import pdf_hidden_images
 import pymupdf as fitz
 from _pdfutil import (
@@ -522,11 +523,44 @@ def _proof_pages(doc):
     return proof
 
 
+def _share_copy(doc, out_dir, options):
+    if options.get("removeImages") or options.get("thumbnails"):
+        raise WorkerError("choose either an image-only copy or a detailed scan", "bad_options")
+    if doc.needs_pass or doc.metadata.get("encryption"):
+        raise WorkerError("an image-only copy cannot preserve PDF encryption", "encrypted")
+    path = out_path(out_dir, "share.pdf")
+    pdf_flatten.render_copy(doc, path, options.get("dpi", 144))
+    with open_pdf(path) as result:
+        if (len(result) != len(doc) or result.embfile_count() or result.get_xml_metadata()
+                or result.get_toc() or any(result.metadata.get(k) for k in ("title", "author", "subject", "keywords", "creator", "producer", "creationDate", "modDate"))):
+            raise WorkerError("could not verify the image-only copy", "bad_pdf")
+        for original, page in zip(doc, result):
+            if (abs(page.rect - original.rect) > 0.01 or page.first_annot or page.first_widget
+                    or page.get_links() or page.get_text() or len(page.get_images()) != 1):
+                raise WorkerError("could not verify the rendered pages", "bad_pdf")
+    sections = [
+        _pairs("Reopened copy", "重開副本檢查", [
+            [_t("Image-only pages", "純影像頁數"), str(len(doc))],
+            [_t("Embedded files removed", "已移除內嵌檔案"), str(doc.embfile_count())],
+        ]),
+        _note("Before sharing", "分享前請核對",
+              "Review every page. Visible text can still be read by OCR. No original text layer, links or signatures remain.",
+              "請逐頁檢查。畫面上的文字仍可用 OCR 辨識。副本不保留原文字層、連結與數位簽章。"),
+    ]
+    return {"report": {"sections": sections}, "files": [describe(path)]}
+
+
 def op_hidden_scan(payload, out_dir):
     """Report scripts, embedded files, external actions and invisible text."""
     item = _one(payload)[0]
     doc = open_pdf(item.get("path"), item.get("password"))
     try:
+        options = payload.get("options") or {}
+        for flag in ("removeImages", "thumbnails", "shareCopy"):
+            if not isinstance(options.get(flag, False), bool):
+                raise WorkerError("invalid image options", "bad_options")
+        if options.get("shareCopy"):
+            return _share_copy(doc, out_dir, options)
         scripts = []
         for xref in range(1, doc.xref_length()):
             try:
@@ -571,10 +605,6 @@ def op_hidden_scan(payload, out_dir):
             for annot in page.annots()
         ]
 
-        options = payload.get("options") or {}
-        for flag in ("removeImages", "thumbnails"):
-            if not isinstance(options.get(flag, False), bool):
-                raise WorkerError("invalid image options", "bad_options")
         with open(item["path"], "rb") as original:
             images = pdf_hidden_images.scan(doc, original.read(), with_thumbs=options.get("thumbnails", False))
         names = {
