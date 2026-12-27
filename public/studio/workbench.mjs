@@ -43,6 +43,7 @@ function explain(error) {
   if (error.name === "AbortError") return notice(ui("Cancelled","已取消"));
   if (error.name === "TimeoutError") return notice(ui("Timed out. Try fewer pages.","操作逾時，請減少頁數後重試。"),true);
   const reasons = {
+    layers:ui("This PDF has optional layers. Use Image-only copy to preserve their visibility.","這份 PDF 含有可切換圖層。請用純影像副本保留目前的顯示狀態。"),
     export:ui("Export failed. Try a smaller selection. Your layout is unchanged.","無法輸出，請減少選取的頁數。排版已保留。"),
     project:ui("Invalid or incomplete project. Your current layout is unchanged.","專案檔無效或不完整。原本的排版未變更。"),
     stacks:ui("Use equal stacks or one extra front. Check the page counts.","正反面頁數應相同，也可多一頁正面。請檢查頁數。"),
@@ -769,9 +770,11 @@ async function mount() {
     }
   };
 
+  function exportPages() {
+    return get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
+  }
   async function compose(signal) {
-    const pages = get("scope").value === "selection" ? plan.selection.map(i => plan.pages[i]) : plan.pages;
-    return composePdf(sources,pages,layouts.value,signal);
+    return composePdf(sources,exportPages(),layouts.value,signal);
   }
   if (root.hasAttribute("data-local")) {
     const catalogue = window.pdfCatalogue;
@@ -799,15 +802,14 @@ async function mount() {
     notice(ui("Preparing PDF…","正在輸出 PDF…"));
     let failure;
     try {
-      const pdf = await compose(controller.signal);
       if (imagesOnly) {
-        const copy = await imageCopy(pdf, controller.signal, (n,total) =>
+        const copy = await imageCopy(sources,exportPages(),layouts.value,controller.signal, (n,total) =>
           notice(ui(`Rendering page ${n} of ${total}…`,`正在輸出影像 ${n} / ${total}…`)));
         controller.signal.throwIfAborted();
         download(copy, "share.pdf");
         return;
       }
-      download(pdf,layouts.value === "pages" ? "studio.pdf" : /-[0-9]$/.test(layouts.value) ? "handout.pdf" : "booklet.pdf");
+      download(await compose(controller.signal),layouts.value === "pages" ? "studio.pdf" : /-[0-9]$/.test(layouts.value) ? "handout.pdf" : "booklet.pdf");
       if (!selection && layouts.value === "pages") dirty = false;
     } catch (error) { failure = error; }
     finally {

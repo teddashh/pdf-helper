@@ -5,7 +5,7 @@ globalThis.onmessage = async ({data:{sources,pages,layout}}) => {
   try {
     const bytes = await assemble(sources,pages,layout);
     globalThis.postMessage(bytes,{transfer:[bytes.buffer]});
-  } catch {
-    globalThis.postMessage(null);
+  } catch (error) {
+    globalThis.postMessage(error.message==="layers" ? "layers" : null);
   }
 };

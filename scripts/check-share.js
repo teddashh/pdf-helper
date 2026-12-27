@@ -21,6 +21,8 @@ async function run() {
 import sys, pymupdf as pdf
 with pdf.open() as doc:
     p = doc.new_page(width=480, height=240)
+    layer = doc.add_ocg("Separate review", on=False)
+    p.insert_text((10, 46), "Hidden layer", fontsize=16, oc=layer)
     p.insert_text((80, 70), "sample")
     p.insert_text((80, 80), "private-layer", render_mode=3)
     p.draw_rect(pdf.Rect(120, 96, 360, 144), fill=(1,0,0))
@@ -61,9 +63,23 @@ with pdf.open(sys.argv[1], filetype="pdf") as doc:
     p=doc[0]
     assert not p.get_text() and not p.get_links() and not p.first_annot
     assert len(p.get_images())==1 and p.rect==pdf.Rect(0,0,240,480), p.rect
+    hidden=p.get_pixmap(clip=pdf.Rect(184,5,218,115))
+    assert min(hidden.samples)>238, "hidden content became visible"
     r,g,b=p.get_pixmap().pixel(120,240)
     assert r>220 and g<30 and b<30
 `, await download.path()]);
+      await page.click("#ps-export");
+      await page.getByText(/optional layers|可切換圖層/).waitFor({timeout:5000});
+      await page.selectOption("#ps-layout", "a4-4");
+      const [sheet] = await Promise.all([page.waitForEvent("download"), page.click("#ps-share")]);
+      execFileSync("python3", ["-c", `
+import sys, pymupdf as pdf
+with pdf.open(sys.argv[1], filetype="pdf") as doc:
+    p=doc[0]
+    assert len(doc)==1 and len(p.get_images())==1
+    r,g,b=p.get_pixmap().pixel(149,210)
+    assert r>220 and g<30 and b<30
+`, await sheet.path()]);
       assert.deepEqual(errors, []);
       await page.close();
       console.log("Local image-only copy, selection, rotation, cancellation and reopened pixels verified at",width);
