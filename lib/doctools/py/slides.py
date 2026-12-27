@@ -108,6 +108,9 @@ def _editable_background(page, picture, dpi, scale, remaining):
     spans = page.get_texttrace()
     if not spans or sum(len(s["chars"]) for s in spans) > MAX_PAGE_GLYPHS:
         return []
+    paint = page.get_bboxlog()
+    if len(spans) * len(paint) > 400_000:
+        return []
     runs = []
     glyphs = []
     for span in spans:
@@ -122,6 +125,15 @@ def _editable_background(page, picture, dpi, scale, remaining):
             or len(span["color"]) != 3
         ):
             return []
+        # Reject later artwork over text before sampling. An opaque mask
+        # covering only one digit can leave neighbouring ink inside its box.
+        seq = span["seqno"]
+        if not 0 <= seq < len(paint) or paint[seq][0] != "fill-text":
+            return []
+        bounds = fitz.Rect(span["bbox"])
+        for kind, box in paint[seq + 1 :]:
+            if kind != "fill-text" and bounds.intersects(box):
+                return []
         for chars in _lines(span):
             text = "".join(chr(c[0]) for c in chars)
             if not text.strip():
@@ -175,7 +187,11 @@ def _editable_background(page, picture, dpi, scale, remaining):
         diff = ImageChops.difference(_thumbnail(page, check_dpi), _thumbnail(back, check_dpi))
         zoom = fitz.Matrix(check_dpi / 72, check_dpi / 72)
         for box in glyphs:
-            patch = diff.crop(tuple((box * zoom).irect))
+            # Outward rounding includes boundary pixels from adjacent glyphs.
+            left, top, right, bottom = (box * zoom).irect
+            if right - left <= 2 or bottom - top <= 2:
+                return []
+            patch = diff.crop((left + 1, top + 1, right - 1, bottom - 1))
             if max(hi for _, hi in patch.getextrema()) < 24:
                 return []
         render_page(back, dpi=dpi).save(picture)
