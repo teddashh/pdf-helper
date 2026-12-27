@@ -56,6 +56,7 @@
       { to: "docx", tool: "pdf-to-doc", set: { target: "docx" } },
       { to: "pptx", tool: "pdf-to-doc", set: { target: "pptx" } },
       { to: "md", tool: "pdf-to-doc", set: { target: "md" } },
+      { to: "xlsx", tool: "pdf-to-doc", set: { target: "xlsx" } },
       { to: "png", tool: "pdf-to-image", set: { format: "png" } },
       { to: "jpg", tool: "pdf-to-image", set: { format: "jpg" } },
     ],
@@ -303,7 +304,8 @@
       `<span class="glyph" aria-hidden="true">${GLYPHS[r.to] || "📄"}</span>` +
       `<b>${esc(t("conv.fmt." + r.to))}</b>` +
       `<small>${stopped ? esc(label(stopped)) :
-        family() === "pdf" && r.to === "pptx" ? esc(t("conv.pagePictures")) : "." + esc(r.to)}</small></button>`
+        family() === "pdf" && r.to === "pptx" ? esc(t("conv.pagePictures")) :
+        family() === "pdf" && r.to === "xlsx" ? esc(t("conv.ruledTables")) : "." + esc(r.to)}</small></button>`
     );
   }
 
