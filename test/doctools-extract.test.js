@@ -168,6 +168,40 @@ test("attachments can be saved with their original contents", async () => {
   assert.strictEqual(fs.readFileSync(notes.path, "utf8"), "attached notes");
 });
 
+test("numbered attachments save or strip only the chosen entry and preserve the source", async () => {
+  const run = (mode, attachmentNumbers = "", item = RICH) => extract({
+    op: "attachments", inputs: [item], outDir: outDir("att-choice"), options: { mode, attachmentNumbers },
+  });
+  const list = section((await run("list")).report, "Attachments");
+  assert.deepStrictEqual(list.rows.map(row => row.slice(1)), [
+    ["14", "reviewer notes", "1"], ["8", "raw numbers", "2"],
+  ]);
+  const saved = await run("save", "2,2");
+  assert.deepStrictEqual(saved.files.map(f => f.name), ["data.csv"]);
+  assert.strictEqual(fs.readFileSync(saved.files[0].path, "utf8"), "a,b\n1,2\n");
+  const stripped = await run("strip", "1");
+  assert.strictEqual(pair(stripped.report, "Result", "Attachments removed"), "1");
+  const kept = await run("save", "", stripped.files[0]);
+  assert.deepStrictEqual(kept.files.map(f => f.name), ["data.csv"]);
+  assert.deepStrictEqual(fs.readFileSync(kept.files[0].path), fs.readFileSync(saved.files[0].path));
+  assert.strictEqual((await run("save", "2-1")).files.length, 2);
+  assert.strictEqual((await run("save", " ")).files.length, 2);
+  assert.match(section(stripped.report, "Scope").text.zh, /註解/);
+});
+
+test("attachment selection rejects malformed, ambiguous or out-of-range numbers before writing", async () => {
+  const target = outDir("att-invalid");
+  for (const attachmentNumbers of ["3", "0", "1,,2", "-1", "1-", [], "1".repeat(5000)]) {
+    await assert.rejects(extract({
+      op: "attachments", inputs: [RICH], outDir: target, options: { mode: "strip", attachmentNumbers },
+    }), /attachment/i);
+  }
+  await assert.rejects(extract({
+    op: "attachments", inputs: [RICH, RICH], outDir: target, options: { mode: "save", attachmentNumbers: "1" },
+  }), /single PDF/);
+  assert.deepStrictEqual(fs.readdirSync(target), []);
+});
+
 test("stripping attachments leaves a PDF with none", async () => {
   const { files, report } = await extract({
     op: "attachments",
