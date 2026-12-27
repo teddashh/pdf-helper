@@ -43,6 +43,7 @@ jobs:
       - run: node scripts/check-markup.js
       - run: node scripts/check-repair.js
       - run: node scripts/check-forms.js
+      - run: node scripts/check-watermark.js
       - run: node scripts/check-recovery.js
       - run: node scripts/check-restart.js
       - run: npm run site:check
