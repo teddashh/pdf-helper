@@ -239,3 +239,26 @@ doc.save(sys.argv[1])
 `);
   await assert.rejects(convert(file, { editableText: true }), /up to 500 pages/);
 });
+
+test("a covered last digit cannot borrow ink from its neighbour in editable slides or notes", async () => {
+  const file = { path: path.join(work, "masked.pdf"), name: "masked.pdf", kind: "pdf" };
+  inspectPython(file.path, `
+import pymupdf as pdf
+doc = pdf.open()
+for digit in ("9", "0"):
+    page = doc.new_page(width=200, height=200)
+    page.insert_text((15, 70), "PIN: 127" + digit, fontname="helv", fontsize=10)
+    x = page.get_texttrace()[0]["chars"][-1][3][0]
+    page.draw_rect(pdf.Rect(x, 30, 190, 110), fill=(1, 1, 1), color=None)
+for dpi in (72, 144, 300):
+    assert doc[0].get_pixmap(dpi=dpi).samples == doc[1].get_pixmap(dpi=dpi).samples
+doc.save(sys.argv[1])
+`);
+  const { result, deck } = await convert(file, { editableText: true });
+  assert.equal(pair(result.report, "Editable text", "Picture-only pages"), "1, 2");
+  assert.ok(deck.slides.every((s) => s.picture && !s.notes));
+  inspectPython(result.files[0].path, `
+from pptx import Presentation
+assert all(len(slide.shapes) == 1 for slide in Presentation(sys.argv[1]).slides)
+`);
+});
