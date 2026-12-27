@@ -221,6 +221,25 @@ test("portable attachment names keep distinct bytes, links and bookmarks across 
   assert.strictEqual(fs.readFileSync(survivor.files[0].path, "utf8"), "body-1");
 });
 
+test("removal refuses associated, shared and ambiguous attachments without exposing a partial copy", async () => {
+  for (const kind of ["catalog", "page", "shared", "duplicate", "alias"]) {
+    const item = { path: path.join(work, kind + ".pdf"), name: kind + ".pdf" };
+    await probe({ op: "associated_attachment", path: item.path, kind });
+    const source = fs.readFileSync(item.path);
+    const target = outDir("att-unsafe");
+    await assert.rejects(extract({
+      op: "attachments", inputs: [item], outDir: target,
+      options: { mode: "strip", attachmentNumbers: kind === "catalog" ? "" : "1" },
+    }), /image-only copy/, kind);
+    assert.deepStrictEqual(fs.readdirSync(target), [], kind);
+    assert.deepStrictEqual(fs.readFileSync(item.path), source, kind);
+    const saved = await extract({
+      op: "attachments", inputs: [item], outDir: target, options: { mode: "save", attachmentNumbers: "1" },
+    });
+    assert.strictEqual(fs.readFileSync(saved.files[0].path, "utf8"), "private invoice bytes", kind);
+  }
+});
+
 test("stripping attachments leaves a PDF with none", async () => {
   const { files, report } = await extract({
     op: "attachments",

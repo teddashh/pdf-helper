@@ -9,6 +9,7 @@ import csv
 import io
 import os
 import re
+import tempfile
 
 import pdf_hidden_images
 import pymupdf as fitz
@@ -272,11 +273,19 @@ def _attachment_indices(spec, count):
         raise WorkerError(f"attachment numbers must be between 1 and {count}", "bad_options") from exc
 
 
+UNSAFE_ATTACHMENT = (
+    "Cannot safely remove associated or shared attachments. Use an image-only copy instead. "
+    "無法安全移除關聯或共用附件，請改用純影像副本。"
+)
+
+
 def _strip_attachments(doc, indices):
     # PyMuPDF 2.3 embfile_del(i) uses i as an array offset, but a PDF
     # name tree stores key/value pairs. Keep the original file specs and
     # streams intact by removing only the corresponding pairs.
     expected = doc.embfile_names()
+    if len(set(expected)) != len(expected):
+        raise WorkerError(UNSAFE_ATTACHMENT, "ambiguous_attachment")
     pdf = fitz.mupdf.pdf_document_from_fz_document(doc.this)
     names = fitz.mupdf.pdf_dict_getl(
         fitz.mupdf.pdf_trailer(pdf),
@@ -284,11 +293,21 @@ def _strip_attachments(doc, indices):
     )
     if fitz.mupdf.pdf_array_len(names) != 2 * len(expected):
         raise WorkerError("unsupported attachment name tree", "bad_pdf")
+    streams = set()
     for index in reversed(indices):
+        spec = fitz.mupdf.pdf_array_get(names, 2 * index + 1)
+        embedded = fitz.mupdf.pdf_dict_get(spec, fitz.PDF_NAME("EF"))
+        if not fitz.mupdf.pdf_dict_len(embedded):
+            raise WorkerError(UNSAFE_ATTACHMENT, "ambiguous_attachment")
+        for pos in range(fitz.mupdf.pdf_dict_len(embedded)):
+            xref = fitz.mupdf.pdf_to_num(fitz.mupdf.pdf_dict_get_val(embedded, pos))
+            if not xref or not doc.xref_is_stream(xref):
+                raise WorkerError(UNSAFE_ATTACHMENT, "ambiguous_attachment")
+            streams.add(xref)
         fitz.mupdf.pdf_array_delete(names, 2 * index + 1)
         fitz.mupdf.pdf_array_delete(names, 2 * index)
         expected.pop(index)
-    return expected
+    return expected, streams
 
 
 def op_attachments(payload, out_dir):
@@ -319,6 +338,13 @@ def op_attachments(payload, out_dir):
             total += count
             if total > 500:
                 raise WorkerError("at most 500 attachments per job", "too_many_attachments")
+            # PDF/A can associate files with a catalogue, page, or nested object
+            # independently of the attachment list. Do not break those relationships.
+            if mode == "strip" and any(
+                re.search(r"/AF(?:Relationship)?\b", doc.xref_object(xref, compressed=True))
+                for xref in range(1, doc.xref_length())
+            ):
+                raise WorkerError(UNSAFE_ATTACHMENT, "associated_attachment")
             indices = _attachment_indices(spec, count)
             for index in indices:
                 info = doc.embfile_info(index)
@@ -350,14 +376,21 @@ def op_attachments(payload, out_dir):
                 del data
                 files.append(describe(path))
             if mode == "strip" and indices:
-                expected = _strip_attachments(doc, indices)
+                expected, removed_streams = _strip_attachments(doc, indices)
                 name = options.get("outputName") if not batch else None
                 suffix = "selected_removed" if expected else "noattach"
                 path = unique_out_path(out_dir, force_suffix(name or f"{stem}_{suffix}.pdf", "pdf"))
-                doc.save(path, **SAVE)
-                with open_pdf(path) as check:
-                    if check.embfile_names() != expected or check.page_count != doc.page_count:
-                        raise WorkerError("could not verify remaining attachments", "verification_failed")
+                # Level 1 removes unreachable objects without renumbering survivors.
+                # Verify each selected stream is gone before publishing the copy.
+                with tempfile.TemporaryDirectory(dir=out_dir) as temp:
+                    candidate = os.path.join(temp, "copy.pdf")
+                    doc.save(candidate, garbage=1, deflate=True)
+                    with open_pdf(candidate) as check:
+                        if any(x < check.xref_length() and check.xref_is_stream(x) for x in removed_streams):
+                            raise WorkerError(UNSAFE_ATTACHMENT, "shared_attachment")
+                        if check.embfile_names() != expected or check.page_count != doc.page_count:
+                            raise WorkerError("could not verify remaining attachments", "verification_failed")
+                    os.replace(candidate, path)
                 files.append(describe(path))
 
     columns = [_t("Name", "名稱"), _t("Bytes", "位元組"), _t("Description", "說明"), _t("No.", "編號")]
