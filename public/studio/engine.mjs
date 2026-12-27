@@ -83,6 +83,8 @@ export async function assemble(sources, pages, layout = "pages") {
   });
   for (const [id, positions] of byFile) {
     const doc = await PDFDocument.load(await sources[id].file.arrayBuffer(), {updateMetadata:false});
+    // copyPages drops the catalogue's optional-content configuration.
+    if (doc.catalog.has(PDFName.of("OCProperties"))) throw new Error("layers");
     const indices = positions.map(at => pages[at].index);
     const keep = new Set(indices);
     const nav = layout === "pages" ? navigation(doc,indices,lib) : null;
@@ -151,7 +153,7 @@ export async function composePdf(sources,pages,layout,signal) {
   const worker = new Worker(new URL("export-worker.mjs",import.meta.url),{type:"module"});
   try {
     const bytes = await abortable(new Promise((resolve,reject) => {
-      worker.onmessage = event => resolve(event.data);
+      worker.onmessage = event => event.data==="layers" ? reject(new Error("layers")) : resolve(event.data);
       worker.onerror = worker.onmessageerror = () => reject(new Error("export"));
       const inputs = {};
       for (const {source} of pages) inputs[source] = {file:sources[source].file};
@@ -161,5 +163,52 @@ export async function composePdf(sources,pages,layout,signal) {
     return new Blob([bytes.buffer]).slice(bytes.byteOffset,bytes.byteOffset+bytes.length,"application/pdf");
   } finally {
     worker.terminate();
+  }
+}
+
+// Draw from the original PDF.js view, including its layer visibility. Copying
+// PDF objects first could burn a hidden layer into an otherwise clean image.
+export async function imageCopy(sources, pages, layout, signal, onPage) {
+  const {PDFDocument} = await abortable(import(asset("pdf-lib.min.mjs")),signal);
+  const output = await PDFDocument.create({updateMetadata:false});
+  const spec = layout==="pages" ? null : sheetPlan(pages.length,layout);
+  const slots = spec?.slots ?? pages.map((_,i)=>[i]);
+  const canvas = document.createElement("canvas");
+  let remaining = maxBytes;
+  try {
+    for (const [n,cells] of slots.entries()) {
+      signal.throwIfAborted();
+      onPage(n+1,slots.length);
+      const sheet = spec ? output.addPage([spec.width,spec.height]) : null;
+      for (const [slot,index] of cells.entries()) {
+        if (index==null) continue;
+        const item = pages[index];
+        const page = await abortable(sources[item.source].pdf.getPage(item.index+1),signal);
+        const {width,height} = page.getViewport({scale:1, rotation:(page.rotate+item.angle)%360});
+        if (!(Math.min(width,height)>0 && Math.max(width,height)<=14400)) throw new RangeError("limit");
+        const cw = spec ? spec.width/spec.columns : width;
+        const ch = spec ? spec.height/spec.rows : height;
+        const scale = Math.min(cw/width,ch/height);
+        const w = width*scale, h = height*scale;
+        const edge = Math.min(4096,Math.ceil(2*Math.max(w,h)));
+        await drawPage(sources,item,canvas,edge,signal,!!spec);
+        const jpg = await abortable(new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.92)),signal);
+        if (!jpg || !jpg.size || jpg.type!=="image/jpeg") throw new Error("export");
+        remaining -= jpg.size;
+        if (remaining<0) throw new RangeError("limit");
+        const image = await output.embedJpg(await jpg.arrayBuffer());
+        (sheet ?? output.addPage([width,height])).drawImage(image,{
+          width:w,height:h,
+          x:spec ? (slot%spec.columns)*cw+(cw-w)/2 : 0,
+          y:spec ? (spec.rows-1-Math.floor(slot/spec.columns))*ch+(ch-h)/2 : 0
+        });
+      }
+    }
+    signal.throwIfAborted();
+    const bytes = await abortable(output.save(),signal);
+    if (bytes.length>maxBytes) throw new RangeError("limit");
+    return new Blob([bytes],{type:"application/pdf"});
+  } finally {
+    canvas.width = canvas.height = 0;
   }
 }

@@ -32,8 +32,14 @@ def clamp_dpi(v) -> int:
 
 def flatten(src: Path, dst: Path, dpi: int = DEFAULT_DPI, budget=100 * 1024 * 1024) -> int:
     """`src` 每一頁壓成一張圖存到 `dst`（可以是同一個檔）；回剩餘位元組預算。頁面大小與方向跟畫面看到的一樣。"""
+    with fitz.open(str(src)) as doc:
+        return render_copy(doc, dst, dpi, budget)
+
+
+def render_copy(doc, dst: Path, dpi: int, budget=100 * 1024 * 1024) -> int:
+    """Render from an already-open document, never copying its object tree."""
     zoom = clamp_dpi(dpi) / 72.0
-    with fitz.open(str(src)) as doc, fitz.open() as out:
+    with fitz.open() as out:
         for page in doc:
             w, h = page.rect.width, page.rect.height
             if not 0 < min(w, h) or not max(w, h) <= 1_000_000:

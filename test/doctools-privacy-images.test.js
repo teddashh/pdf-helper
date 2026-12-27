@@ -51,3 +51,22 @@ test("a visible image with a nonzero generation survives cleanup",async()=>{
  assert.doesNotMatch(JSON.stringify(scan.report),/Unreferenced|Unused resource/);
  assert.equal((await call("pdf_extract","images",{minSide:0},scan.files)).files.length,1);
 });
+test("a share copy has one image per page and never reports private attachment or review details",async()=>{
+ const source={...input,path:path.join(work,"with-notes.pdf")};
+ await probe("make_content",source);
+ const bytes=fs.readFileSync(source.path);
+ const result=await call("pdf_security","hidden-scan",{shareCopy:true},[source]);
+ assert.doesNotMatch(JSON.stringify(result.report),/notes\.txt|data\.csv|Reviewer A|Hello world/);
+ const copy=result.files[0];
+ const {pages}=await probe("dump",copy);
+ assert.equal(pages.length,2);
+ assert.ok(pages.every(p=>!p.text.trim()));
+ assert.equal((await call("pdf_extract","images",{minSide:0},[copy])).files.length,2);
+ assert.match(JSON.stringify((await call("pdf_security","hidden-scan",{},[copy])).report),/Nothing found/);
+ assert.deepEqual(fs.readFileSync(source.path),bytes);
+});
+test("private reports cannot be enabled alongside a share copy",async()=>{
+ for(const options of [{shareCopy:"yes"},{shareCopy:true,thumbnails:true},{shareCopy:true,removeImages:true}]){
+   await assert.rejects(call("pdf_security","hidden-scan",options),e=>e.code==="bad_options");
+ }
+});

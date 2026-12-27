@@ -193,6 +193,7 @@
   }
 
   function renderOptions() {
+    $("attachment-picker")?.remove();
     repairController?.abort();
     const schema = optionSchema();
     if (!schema.length) {
@@ -329,6 +330,7 @@
     repairController?.abort();
     uploads.reset();
     staged = [];
+    $("attachment-picker")?.remove();
     // Defaults for the new tool must not be inferred from fields left in the
     // DOM by the old hash (several tools deliberately reuse keys like mode).
     $("options").innerHTML = "";
@@ -387,6 +389,9 @@
   }
 
   function renderFiles() {
+    // A number belongs to one upload, even when its replacement has the same name.
+    const numbers = $("opt-attachmentNumbers");
+    if (numbers instanceof HTMLInputElement) numbers.value = "";
     $("files").innerHTML = staged
       .map(
         (f, i) =>
@@ -561,7 +566,60 @@
     );
   }
 
+  // Keep the choices outside the polling job list so a refresh cannot
+  // discard checked rows or move focus. Match the immutable upload id.
+  function offerAttachments(job) {
+    const source = job.params?.uploadIds;
+    if (current?.id !== "pdf-extract" || job.tool !== current.id || job.status !== "done" ||
+        job.params?.options?.take !== "attachments" || job.params.options.mode !== "list" ||
+        source?.length !== 1 || staged.length !== 1 || source[0] !== staged[0].id ||
+        $("attachment-picker")) return;
+    const {take,mode} = readOptions();
+    if (take !== "attachments" || mode !== "list") return;
+    const [table,scope] = job.result?.report?.sections || [];
+    if (table?.type !== "table" || !table.rows.length || table.rows.length > 500 ||
+        !table.rows.every((row,index) => row[3] === String(index + 1))) return;
+
+    const picker = document.createElement("fieldset");
+    picker.id = "attachment-picker";
+    const zh = lang() === "zh";
+    picker.innerHTML = `
+      <legend>${zh ? "選擇要處理的附件" : "Choose attachments"}</legend>
+      <p class="hint">${esc(label(scope?.text))}</p>
+      <div class="dt-choices">${table.rows.map(([name,size,desc,num]) => `
+        <label><input type="checkbox" value="${esc(num)}">
+          <span>${esc(num)} · <bdi>${esc(name)}</bdi>
+          <small class="hint">${esc(bytes(Number(size)))} ${esc(desc)}</small></span>
+        </label>`).join("")}</div>
+      <div class="dt-out">
+        <button class="btn sm" data-action="save" type="button" disabled>${zh ? "另存所選附件" : "Save selected"}</button>
+        <button class="btn ghost sm" data-action="strip" type="button" disabled>${zh ? "從副本移除所選附件" : "Remove selected from a copy"}</button>
+      </div>`;
+    const buttons = picker.querySelectorAll("button");
+    picker.onchange = () => {
+      for (const button of buttons) button.disabled = !picker.querySelector(":checked");
+    };
+    for (const button of buttons) {
+      button.onclick = async () => {
+        if (!picker.isConnected || staged.length !== 1 || source[0] !== staged[0].id) return;
+        const selected = [...picker.querySelectorAll("input")].filter(box=>box.checked);
+        if (!selected.length) return;
+        picker.disabled = true;
+        try {
+          await uploads.submit({
+            tool: current.id, uploadIds: source,
+            options: {take, mode: button.dataset.action, attachmentNumbers: selected.map(box=>box.value).join(",")},
+          }, refreshJobs);
+        } finally {
+          picker.disabled = false;
+        }
+      };
+    }
+    $("options").after(picker);
+  }
+
   function jobHtml(job) {
+    offerAttachments(job);
     const tool = catalogue.tools.find((x) => x.id === job.tool);
     const name = tool ? label(tool) : job.tool;
     const state = t("dt.status." + job.status);

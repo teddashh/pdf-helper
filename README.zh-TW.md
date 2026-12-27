@@ -12,12 +12,18 @@
 
 「智慧分件」可依書籤、文字、空白頁、指定 QR 碼或 Patch T 分隔頁切分。核對頁碼對照表後可逐份下載或分批打包，每個 ZIP 最多 12 份、60 MiB。Pages 上也能直接標註與辨識分隔頁。
 
+**純影像副本**會依選頁、旋轉、手寫標記與列印版面，直接從瀏覽器產生新的 PDF。原始檔不會上傳。每個版位以最高 144 DPI 繪製，長邊上限 4,096 像素。紙面上的內容仍可被人閱讀或用 OCR 辨識。需要遮蔽時，請先清除敏感文字並逐頁核對。含可切換圖層的 PDF 請用這個選項，普通匯出會停止，以免隱藏圖層意外顯示。
+
 ### 安裝版工具
 
 可在目錄切換精簡模式，收合說明並保留警告。下列參數也適用於本機作業 API。
 
 | 目的 | 工具與參數 | 分享前的檢查 |
 |---|---|---|
+| 匯出 Excel | `pdf-to-doc` 搭配 `{"target":"xlsx","pages":"1,3","numbers":true}` | 每個有文字層的框線表格各一張工作表。保留前導零，公式字串只存文字。掃描稿請先 OCR。 |
+| 編輯簡報文字 | `pdf-to-doc` 搭配 `{"target":"pptx","editableText":true,"notes":false}` | 文字方塊的字型與位置可能有差異。無法確認可見性的頁面會列入報告，保留整頁圖片並略過備忘稿。 |
+| 挑選附件 | 在「擷取 PDF 內容」列出附件並勾選，或用 `pdf-extract` 搭配 `{"take":"attachments","mode":"save","attachmentNumbers":"1,3-5"}` | 單檔留空代表全部。`strip` 只從副本移除文件附件。無法安全分離的關聯附件會停止輸出。註解附件可能仍在。 |
+| 只分享畫面 | `pdf-hidden-scan` 搭配 `{"shareCopy":true,"dpi":144}` | 安裝版會重開檢查，報告只列數量。副本不保留搜尋、簽章、連結或原始附件。加密文件請先另行處理。 |
 | 修復翻拍 | `scan-repair` 搭配 `{"perspective":"auto","proof":true}` | 可拖曳紙張四角手動校正，先比對前後畫面。 |
 | 長文件辨識 | `pdf-ocr` 搭配 `{"pages":"201-212"}` | 檢查每頁文字與信心值，依報表列出的範圍重試。每檔最多嘗試 500 頁，單次作業共用 26 分鐘。 |
 | 插頁後比對 | `pdf-visual-diff` 搭配 `{"anchors":"1=2, 3=4"}` | 對照文字摘錄和差異圖。使用 `{"align":false}` 可按原始頁次比對。 |
@@ -26,7 +32,6 @@
 | 檢查未顯示圖片 | `pdf-hidden-scan` 搭配 `{"thumbnails":true}` | 縮圖可能含隱私資料。另開 `"removeImages":true` 才會移除並複檢畫面。請保留原稿。 |
 | 平鋪圖片浮水印 | `pdf-watermark` 加一張圖片及 PDF，設定 `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` 會把整份文件壓成圖片，包括未加浮水印的頁面，文字搜尋、連結與表單功能會消失。 |
 
-[另行啟動 JT Doc Tools](docs/jt.md) 可使用完整上游程式。帳號和檔案各自獨立，外部服務須另行設定，Pages 不會啟動伺服器。
 
 ## 頁面工作台
 
@@ -154,13 +159,22 @@ node scripts/check-drafts.js
 node scripts/check-browser-pipeline.js
 node scripts/check-workflow.js
 node scripts/check-scan.js
+node scripts/check-packet.js
+node scripts/check-markup.js
+node scripts/check-share.js
+node scripts/check-attachments.js
+node scripts/check-sheets.js
+node scripts/check-editable-slides.js
+node scripts/check-repair.js
+node scripts/check-forms.js
+node scripts/check-watermark.js
 node scripts/check-recovery.js
 node scripts/check-restart.js
 npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-獨立 PDF 引擎會重開檔案，檢查跳頁、24 種列印版面與複製旋轉頁面的標註像素。瀏覽器測試涵蓋專案重開、QR 分件、手機與桌面下載。測試數量詳見[發行說明](https://github.com/teddashh/pdf-helper/releases/tag/v1.3.0)。下列效能數據量測於 1.2.0。
+獨立 PDF 引擎會重開檔案，檢查跳頁、24 種列印版面與複製旋轉頁面的標註像素。瀏覽器測試涵蓋專案重開、QR 分件、手機與桌面下載。測試數量詳見[發行說明](https://github.com/teddashh/pdf-helper/releases/tag/v1.4.0)。下列效能數據量測於 1.2.0。
 
 掃描與列印實測分兩條流程執行九項操作，共上傳兩次、主機內交接七次、核准九次，下載檔與核准的預覽逐位元相同。另以十二份文件併發送出，驗證取消、重啟與已完成檔案的內容一致性。
 
@@ -193,6 +207,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## 授權與原始碼
 
-本儲存庫的 PDF Helper 自有程式碼採用 [GNU Affero 通用公眾授權條款第 3 版](LICENSE)（AGPL-3.0-only）。[下載 v1.3.0 原始碼](https://github.com/teddashh/pdf-helper/tree/v1.3.0)，內含建置腳本及鎖定相依版本的檔案。本機工具和展示頁均提供原始碼連結。部署修改版時，請更新連結，提供對應版本的完整原始碼。
+本儲存庫的 PDF Helper 自有程式碼採用 [GNU Affero 通用公眾授權條款第 3 版](LICENSE)（AGPL-3.0-only）。[下載 v1.4.0 原始碼](https://github.com/teddashh/pdf-helper/tree/v1.4.0)，內含建置腳本及鎖定相依版本的檔案。本機工具和展示頁均提供原始碼連結。部署修改版時，請更新連結，提供對應版本的完整原始碼。
 
 隨附的第三方程式、字型和資料各自保留原授權，請參閱[第三方聲明](UPSTREAMS.md#browser-engines)及資源目錄內的授權檔。工具授權不適用於您處理的文件。

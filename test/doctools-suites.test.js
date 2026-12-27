@@ -57,7 +57,7 @@ test("the conversion assistant's output formats are ones its tools accept", () =
   assert.deepStrictEqual(choices("office-convert", "target"), [
     "pdf", "docx", "odt", "rtf", "xlsx", "ods", "pptx", "odp",
   ]);
-  assert.deepStrictEqual(choices("pdf-to-doc", "target"), ["docx", "pptx", "md"]);
+  assert.deepStrictEqual(choices("pdf-to-doc", "target"), ["docx", "pptx", "md", "xlsx"]);
   assert.deepStrictEqual(choices("pdf-to-image", "format"), ["png", "jpg"]);
   assert.deepStrictEqual(choices("markdown-to-doc", "target"), ["docx", "pdf"]);
   // Images have one destination and no format to choose, so the page offers PDF

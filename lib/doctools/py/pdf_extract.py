@@ -9,8 +9,10 @@ import csv
 import io
 import os
 import re
+import tempfile
 
 import pdf_hidden_images
+import pymupdf as fitz
 from _pdfutil import (
     describe,
     force_suffix,
@@ -250,8 +252,66 @@ def op_images(payload, out_dir):
 # --- attachments ------------------------------------------------------------
 
 
+def _attachment_text(text):
+    # Some PyMuPDF versions expose UTF-8 bytes as Latin-1 in embfile_info.
+    try:
+        text = text.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        pass
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", "_", text)
+
+
+def _attachment_indices(spec, count):
+    """Reuse the page range parser, without implicit first/last or odd/even."""
+    if not spec:
+        return range(count)
+    if any(not re.fullmatch(r"\s*[0-9]{1,4}\s*(?:-\s*[0-9]{1,4}\s*)?", term) for term in spec.split(",")):
+        raise WorkerError("use attachment numbers such as 1, 3-5", "bad_options")
+    try:
+        return sorted(parse_pages(spec, count))
+    except WorkerError as exc:
+        raise WorkerError(f"attachment numbers must be between 1 and {count}", "bad_options") from exc
+
+
+UNSAFE_ATTACHMENT = (
+    "Cannot safely remove associated or shared attachments. Use an image-only copy instead. "
+    "無法安全移除關聯或共用附件，請改用純影像副本。"
+)
+
+
+def _strip_attachments(doc, indices):
+    # PyMuPDF 2.3 embfile_del(i) uses i as an array offset, but a PDF
+    # name tree stores key/value pairs. Keep the original file specs and
+    # streams intact by removing only the corresponding pairs.
+    expected = doc.embfile_names()
+    if len(set(expected)) != len(expected):
+        raise WorkerError(UNSAFE_ATTACHMENT, "ambiguous_attachment")
+    pdf = fitz.mupdf.pdf_document_from_fz_document(doc.this)
+    names = fitz.mupdf.pdf_dict_getl(
+        fitz.mupdf.pdf_trailer(pdf),
+        *(fitz.PDF_NAME(key) for key in ("Root", "Names", "EmbeddedFiles", "Names")),
+    )
+    if fitz.mupdf.pdf_array_len(names) != 2 * len(expected):
+        raise WorkerError("unsupported attachment name tree", "bad_pdf")
+    streams = set()
+    for index in reversed(indices):
+        spec = fitz.mupdf.pdf_array_get(names, 2 * index + 1)
+        embedded = fitz.mupdf.pdf_dict_get(spec, fitz.PDF_NAME("EF"))
+        if not fitz.mupdf.pdf_dict_len(embedded):
+            raise WorkerError(UNSAFE_ATTACHMENT, "ambiguous_attachment")
+        for pos in range(fitz.mupdf.pdf_dict_len(embedded)):
+            xref = fitz.mupdf.pdf_to_num(fitz.mupdf.pdf_dict_get_val(embedded, pos))
+            if not xref or not doc.xref_is_stream(xref):
+                raise WorkerError(UNSAFE_ATTACHMENT, "ambiguous_attachment")
+            streams.add(xref)
+        fitz.mupdf.pdf_array_delete(names, 2 * index + 1)
+        fitz.mupdf.pdf_array_delete(names, 2 * index)
+        expected.pop(index)
+    return expected, streams
+
+
 def op_attachments(payload, out_dir):
-    """List the embedded files, save them to disk, or strip them out."""
+    """List embedded files or save/remove the chosen entries by original number."""
     items = _one(payload)
     options = payload.get("options") or {}
     mode = str(options.get("mode") or "list")
@@ -259,76 +319,93 @@ def op_attachments(payload, out_dir):
         raise WorkerError("unknown mode", "bad_options")
 
     batch = len(items) > 1
+    spec = options.get("attachmentNumbers", "")
+    if not isinstance(spec, str) or len(spec) > 4096:
+        raise WorkerError("invalid attachment numbers", "bad_options")
+    spec = spec.strip()
+    if spec and (batch or mode == "list"):
+        raise WorkerError("select attachments to save or remove from a single PDF", "bad_options")
+
     sources = _source_names(items)
     files = []
     rows = []
-    removed = 0
+    remaining = 100 * 1024 * 1024
+    total = 0
     for position, item in enumerate(items):
         stem = _stem(item.get("name"))
-        doc = open_pdf(item.get("path"), item.get("password"))
-        try:
-            entries = []
-            for index in range(doc.embfile_count()):
-                info = doc.embfile_info(index) or {}
-                entries.append(
-                    {
-                        "index": index,
-                        "name": info.get("filename") or info.get("name") or f"attachment{index + 1}",
-                        "bytes": int(info.get("length") or 0),
-                        "desc": info.get("desc") or "",
-                    }
-                )
-            for entry in entries:
-                row = [entry["name"], str(entry["bytes"]), entry["desc"]]
-                rows.append([sources[position]] + row if batch else row)
-
-            if mode == "save":
-                for entry in entries:
-                    progress(int((position + entry["index"] / len(entries)) / len(items) * 90), entry["name"])
-                    # The name comes from inside the document, so it is untrusted;
-                    # out_path keeps it inside the job's output directory. Two PDFs
-                    # may well carry an attachment of the same name, so a batch
-                    # keeps them apart by the file they came out of.
-                    path = unique_out_path(
-                        out_dir, f"{stem}_{entry['name']}" if batch else entry["name"]
-                    )
-                    with open(path, "wb") as handle:
-                        handle.write(doc.embfile_get(entry["index"]))
-                    files.append(describe(path))
-            elif mode == "strip" and entries:
-                # delete by name, highest index first so the rest keep their slot
-                for entry in reversed(entries):
-                    doc.embfile_del(entry["index"])
-                removed += len(entries)
-                name = options.get("outputName") if not batch else None
-                path = unique_out_path(
-                    out_dir, force_suffix(name or f"{stem}_noattach.pdf", "pdf")
-                )
-                doc.save(path, **SAVE)
+        with open_pdf(item.get("path"), item.get("password")) as doc:
+            count = doc.embfile_count()
+            total += count
+            if total > 500:
+                raise WorkerError("at most 500 attachments per job", "too_many_attachments")
+            # PDF/A can associate files with a catalogue, page, or nested object
+            # independently of the attachment list. Do not break those relationships.
+            if mode == "strip" and any(
+                re.search(r"/AF(?:Relationship)?\b", doc.xref_object(xref, compressed=True))
+                for xref in range(1, doc.xref_length())
+            ):
+                raise WorkerError(UNSAFE_ATTACHMENT, "associated_attachment")
+            indices = _attachment_indices(spec, count)
+            for index in indices:
+                info = doc.embfile_info(index)
+                raw = info.get("ufilename") or info.get("filename") or info.get("name") or ""
+                # Path syntax in the PDF need not match the host platform.
+                leaf = _attachment_text(raw).replace("\\", "/").split("/")[-1].strip(" .")
+                filename = re.sub(r'[<>:"|?*]', "_", leaf) or f"attachment{index + 1}"
+                size = int(info.get("size", -1))
+                desc = _attachment_text(info.get("description") or info.get("desc") or "")
+                row = [filename[:512], str(size) if size >= 0 else "—", desc[:1024], str(index + 1)]
+                if batch:
+                    row.insert(0, sources[position])
+                rows.append(row)
+                if mode != "save":
+                    continue
+                progress(int((position + index / count) / len(items) * 90), filename)
+                # Check both the PDF's claim and the actual decoded bytes.
+                if size > remaining:
+                    raise WorkerError("attachments exceed 100 MiB per job", "attachment_limit")
+                data = doc.embfile_get(index)
+                remaining -= len(data)
+                if remaining < 0:
+                    raise WorkerError("attachments exceed 100 MiB per job", "attachment_limit")
+                path = unique_out_path(out_dir, f"{stem}_{filename}" if batch else filename)
+                row[-4] = os.path.basename(path)
+                row[-3] = str(len(data))
+                with open(path, "wb") as handle:
+                    handle.write(data)
+                del data
                 files.append(describe(path))
-        finally:
-            doc.close()
+            if mode == "strip" and indices:
+                expected, removed_streams = _strip_attachments(doc, indices)
+                name = options.get("outputName") if not batch else None
+                suffix = "selected_removed" if expected else "noattach"
+                path = unique_out_path(out_dir, force_suffix(name or f"{stem}_{suffix}.pdf", "pdf"))
+                # Level 1 removes unreachable objects without renumbering survivors.
+                # Verify each selected stream is gone before publishing the copy.
+                with tempfile.TemporaryDirectory(dir=out_dir) as temp:
+                    candidate = os.path.join(temp, "copy.pdf")
+                    doc.save(candidate, garbage=1, deflate=True)
+                    with open_pdf(candidate) as check:
+                        if any(x < check.xref_length() and check.xref_is_stream(x) for x in removed_streams):
+                            raise WorkerError(UNSAFE_ATTACHMENT, "shared_attachment")
+                        if check.embfile_names() != expected or check.page_count != doc.page_count:
+                            raise WorkerError("could not verify remaining attachments", "verification_failed")
+                    os.replace(candidate, path)
+                files.append(describe(path))
 
-    if not rows:
-        return {
-            "report": {
-                "sections": [
-                    _note(
-                        "No attachments",
-                        "沒有附件",
-                        "This PDF has no embedded files.",
-                        "這個 PDF 沒有內嵌檔案。",
-                    )
-                ]
-            }
-        }
-
-    columns = [_t("Name", "名稱"), _t("Bytes", "位元組"), _t("Description", "說明")]
-    sections = [_table("Attachments", "附件", [_t("File", "檔案")] + columns if batch else columns, rows)]
-    if mode == "strip":
-        sections.append(
-            _pairs("Result", "結果", [[_t("Attachments removed", "已移除附件"), str(removed)]])
-        )
+    columns = [_t("Name", "名稱"), _t("Bytes", "位元組"), _t("Description", "說明"), _t("No.", "編號")]
+    if rows:
+        sections = [_table("Attachments", "附件", [_t("File", "檔案")] + columns if batch else columns, rows)]
+    else:
+        sections = [_note("No attachments", "沒有附件", "No document attachments found.", "沒有內嵌檔案。")]
+    if mode == "strip" and rows:
+        sections.append(_pairs("Result", "結果", [[_t("Attachments removed", "已移除附件"), str(len(rows))]]))
+    sections.append(_note(
+        "Scope", "處理範圍",
+        "Document attachments only. Page annotations and other embedded content may remain. "
+        "Only open files you trust.",
+        "僅處理文件附件。頁面註解與其他內嵌內容仍可能保留。請只開啟可信任的檔案。",
+    ))
     return ({"files": files} if files else {}) | {"report": {"sections": sections}}
 
 

@@ -12,12 +12,18 @@ In **Page Studio**, press Ctrl+K or ⌘K to find an action or enter a page numbe
 
 **Split & name** can use bookmarks, text, blank separators, a specific QR code or a Patch T sheet. Check the page map and download a part or grouped ZIPs. Each ZIP holds up to 12 parts and 60 MiB. QR decoding and markup work in the browser, including on Pages.
 
+For an **Image-only copy**, choose a range, rotate or annotate the pages, then pick the original size, handout or booklet layout. The browser renders each slot locally at up to 144 DPI with a 4,096 pixel long-edge limit. Visible information can still be read by people and OCR. Redact sensitive text first and review the result. For PDFs with optional layers, use this copy mode. Ordinary export stops to avoid revealing hidden layers.
+
 ### Installed tools
 
 Use the compact catalogue to hide descriptions while keeping warnings visible. The following options work with the local job API below.
 
 | Goal | Tool and options | Verify before sharing |
 |---|---|---|
+| Recover Excel tables | `pdf-to-doc` with `{"target":"xlsx","pages":"1,3","numbers":true}` | One sheet per ruled table with selectable text. Leading zeros and formula-like strings stay text. Run OCR first on scans. |
+| Edit slide text | `pdf-to-doc` with `{"target":"pptx","editableText":true,"notes":false}` | Font and placement may vary. The report identifies pages kept as pictures without notes when visibility is uncertain. |
+| Pick attachments | List them in **Extract PDF content** and select files, or use `pdf-extract` with `{"take":"attachments","mode":"save","attachmentNumbers":"1,3-5"}` | On a single PDF, blank means all. Use `strip` to remove document attachments from a copy. Ambiguous associations block removal. Annotation files may remain. |
+| Share visible pages | `pdf-hidden-scan` with `{"shareCopy":true,"dpi":144}` | The installed worker reopens the output and reports counts only. Search, signatures, links and original attachments are lost. Handle encrypted files separately. |
 | Repair a photograph | `scan-repair` with `{"perspective":"auto","proof":true}` | Drag the four corners for manual correction. Check the comparison before accepting. |
 | Read a long scan | `pdf-ocr` with `{"pages":"201-212"}` | Inspect page text and confidence. Retry the ranges in the report. Each file has 500 page attempts within a shared 26-minute job budget. |
 | Match revisions after an insertion | `pdf-visual-diff` with `{"anchors":"1=2, 3=4"}` | Compare the excerpts and images. Use `{"align":false}` for positional comparison. |
@@ -26,7 +32,6 @@ Use the compact catalogue to hide descriptions while keeping warnings visible. T
 | Inspect unused images | `pdf-hidden-scan` with `{"thumbnails":true}` | Previews may contain private material. Removal requires `"removeImages":true` and checks page renders again. Keep the original. |
 | Tile a logo | `pdf-watermark` with one image and PDFs, `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` makes every page a picture, including pages outside the watermark range. Text search, links and form interactivity are lost. |
 
-[Run the optional JT Doc Tools companion](docs/jt.md) for the full upstream application with separate accounts and storage. Its services and external integrations stay off until configured. Pages has no document server.
 
 ## Page Studio
 
@@ -154,13 +159,22 @@ node scripts/check-drafts.js
 node scripts/check-browser-pipeline.js
 node scripts/check-workflow.js
 node scripts/check-scan.js
+node scripts/check-packet.js
+node scripts/check-markup.js
+node scripts/check-share.js
+node scripts/check-attachments.js
+node scripts/check-sheets.js
+node scripts/check-editable-slides.js
+node scripts/check-repair.js
+node scripts/check-forms.js
+node scripts/check-watermark.js
 node scripts/check-recovery.js
 node scripts/check-restart.js
 npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.3.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
+Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.4.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
 
 The two-part scan and print check exercised all nine operations with two uploads, seven server-side handoffs and nine approvals. Downloads matched approved previews byte for byte. Twelve concurrent submissions covered cancellation, a process restart and exact retrieval of a completed PDF.
 
@@ -193,6 +207,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## License and source
 
-The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.3.0 source](https://github.com/teddashh/pdf-helper/tree/v1.3.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.4.0 source](https://github.com/teddashh/pdf-helper/tree/v1.4.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
 
 Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md#browser-engines) and the license files distributed with each resource. The license above does not apply to documents you process.
