@@ -56,6 +56,7 @@
       { to: "docx", tool: "pdf-to-doc", set: { target: "docx" } },
       { to: "pptx", tool: "pdf-to-doc", set: { target: "pptx" } },
       { to: "md", tool: "pdf-to-doc", set: { target: "md" } },
+      { to: "xlsx", tool: "pdf-to-doc", set: { target: "xlsx" } },
       { to: "png", tool: "pdf-to-image", set: { format: "png" } },
       { to: "jpg", tool: "pdf-to-image", set: { format: "jpg" } },
     ],
@@ -297,13 +298,18 @@
   function formatCard(r) {
     const stopped = unavailable(r);
     const on = r.to === chosen && !stopped;
+    let caption = "." + r.to;
+    if (stopped) caption = label(stopped);
+    else if (r.tool === "pdf-to-doc" && r.to === "pptx") {
+      const editable = toolOf(r)?.options?.some(o => o.key === "editableText");
+      caption = editable ? t("conv.slideModes") : t("conv.pagePictures");
+    } else if (r.tool === "pdf-to-doc" && r.to === "xlsx") caption = t("conv.ruledTables");
     return (
       `<button type="button" class="cv-fmt${on ? " on" : ""}${stopped ? " blocked" : ""}"` +
       `${stopped ? " disabled" : ""} data-to="${esc(r.to)}" aria-pressed="${on}">` +
       `<span class="glyph" aria-hidden="true">${GLYPHS[r.to] || "📄"}</span>` +
       `<b>${esc(t("conv.fmt." + r.to))}</b>` +
-      `<small>${stopped ? esc(label(stopped)) :
-        family() === "pdf" && r.to === "pptx" ? esc(t("conv.pagePictures")) : "." + esc(r.to)}</small></button>`
+      `<small>${esc(caption)}</small></button>`
     );
   }
 
@@ -405,6 +411,18 @@
 
   // ---- conversions --------------------------------------------------------
 
+  // A successful PPTX may still contain picture-only pages. Keep the
+  // converter's counts and original page numbers next to its download.
+  function slideSummary(job) {
+    if (job.tool !== "pdf-to-doc" || !job.result?.files?.some(f => /\.pptx$/i.test(f.name))) return "";
+    const lines = (job.result.report?.sections || []).map(section => {
+      if (section.type === "note") return esc(label(section.text));
+      if (section.type !== "pairs") return "";
+      return section.rows.map(([key, value]) => esc(label(key)) + " " + esc(value)).join(" · ");
+    });
+    return lines.length ? `<div class="hint cv-slide-summary">${lines.join("<br>")}</div>` : "";
+  }
+
   function jobHtml(job) {
     const tool = catalogue.tools.find((x) => x.id === job.tool);
     const busy = job.status === "queued" || job.status === "running";
@@ -415,7 +433,7 @@
       (busy && job.message ? ` <small class="hint">${esc(job.message)}</small>` : "") +
       (job.error ? `<div class="hint" style="color:#c4314b">${esc(job.error)}</div>` : "") +
       (busy ? `<div class="dt-bar"><i style="width:${job.percent || 0}%"></i></div>` : "") +
-      (files ? `<div class="dt-out">${files}</div>` : "") +
+      (files ? `<div class="dt-out">${files}</div>` + slideSummary(job) : "") +
       `</div>` +
       `<span class="dt-st ${esc(job.status)}">${esc(t("dt.status." + job.status))}</span>` +
       (busy

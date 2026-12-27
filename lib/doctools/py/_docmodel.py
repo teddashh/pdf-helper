@@ -235,6 +235,15 @@ def from_markdown(text):
 # --- reading a PDF ------------------------------------------------------------
 
 
+def find_page_tables(page, *, ruled_only=False):
+    """Prefer actual rulings. Layout boxes can duplicate a table border."""
+    if int(fitz.VersionBind.split(".")[0]) >= 2:
+        tables = list(page.find_tables(use_layout=False).tables)
+        if tables or ruled_only:
+            return tables
+    return list(page.find_tables().tables)
+
+
 def from_pdf(doc, indices, want_tables=True, on_page=None):
     """A PDF's structure, inferred from how big and bold its text is.
 
@@ -255,14 +264,7 @@ def from_pdf(doc, indices, want_tables=True, on_page=None):
         tables = []
         if want_tables:
             try:
-                # Prefer actual rulings. Layout boxes can turn a border into
-                # two parallel lines and produce a spurious empty column.
-                if int(fitz.VersionBind.split(".")[0]) >= 2:
-                    tables = list(page.find_tables(use_layout=False).tables)
-                    if not tables:
-                        tables = list(page.find_tables().tables)
-                else:
-                    tables = list(page.find_tables().tables)
+                tables = find_page_tables(page)
             except Exception:  # noqa: BLE001 - detection is best-effort
                 tables = []
         boxes = [fitz.Rect(found.bbox) for found in tables]
