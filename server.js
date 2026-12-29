@@ -32,6 +32,8 @@ function start(port = 3000, directory = process.env.PDF_DATA_DIR || path.join(os
   const { router, queue, uploads } = createDoctoolsRouter({
     directory: path.resolve(directory),
     workerEnv,
+    // Never restore keys to the translation environment to enable Q&A.
+    docAskEnv: process.env.PDF_ENABLE_DOC_ASK === "1" ? { ...process.env } : workerEnv,
     gate: (_req, _res, next) => next(),
     userOf: req => req.res.locals.owner,
   });

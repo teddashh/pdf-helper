@@ -358,6 +358,9 @@
     document.getElementById("back").textContent = suite ? `← ${label(suite)}` : t("dt.back");
     $("tool-name").textContent = label(current);
     $("tool-desc").textContent = label(current.desc);
+    if (current.id === "doc-ask" || current.id === "translate-doc") {
+      $("tool-desc").append(" ", t("suite.description"));
+    }
     if (custom) return;
     // Anything the server cannot do goes above the drop zone; when nothing here
     // would work, there is no point offering the file picker or the button.

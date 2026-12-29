@@ -72,12 +72,19 @@ def _provider(name):
 def _key(provider, cfg):
     variable = cfg.get("api_key_env") or ""
     key = os.environ.get(variable)
-    if not key:
+    if not key or not key.strip():
         raise WorkerError(
             f"this tool needs a {provider} API key, and the server has no {variable} set",
             "no_api_key",
         )
     return key
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """Credentials and document data belong only at the configured endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def _post(url, headers, body):
@@ -88,7 +95,7 @@ def _post(url, headers, body):
         headers={"content-type": "application/json", "user-agent": AGENT, **headers},
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        with urllib.request.build_opener(_NoRedirects).open(request, timeout=TIMEOUT) as response:
             raw = response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         # The body carries the reason -- a rate limit, a model that is gone --
