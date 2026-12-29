@@ -15,6 +15,7 @@
 <body>
   <header class="appbar">
     <span class="brand">PDF Helper</span>
+    <a href="#seals" class="shortcuts" data-zh="印章試看">Seal preview</a>
     <a href="#catalogue" class="shortcuts" data-zh="工具目錄">Tools</a>
     <span class="spacer"></span>
     <a href="https://github.com/teddashh/pdf-helper">GitHub</a>
@@ -23,6 +24,60 @@
   <main>
     <section id="studio" aria-label="PDF Studio"></section>
     <div class="wrap">
+    <section id="seals" class="card" aria-labelledby="seal-heading">
+      <div class="seal-copy">
+        <strong data-zh="1.5.0 版 · 靜態範例">1.5.0 · Static samples</strong>
+        <h2 id="seal-heading" data-zh="同一段印文，兩種刻法">One seal, two carving styles</h2>
+        <p data-zh="印文「春日平安」由右至左直排。換個字型或形狀，比較白文和朱文的筆畫與留白。">Read 春日平安 down the right column, then the left. Switch the typeface or shape to compare the strokes and spacing.</p>
+      </div>
+      <div class="seal-proof">
+        <div class="seal-controls">
+          <label><span data-zh="字型">Typeface</span>
+            <select id="seal-face" class="input">
+              <option value="wenkai" data-zh="霞鶩文楷 TC">LXGW WenKai TC</option>
+              <option value="chenyu" data-zh="辰宇落雁體">ChenYuluoyan</option>
+              <option value="mashan" data-zh="馬善政毛筆楷書">Ma Shan Zheng</option>
+              <option value="zhimang" data-zh="志莽行書">Zhi Mang Xing</option>
+            </select>
+          </label>
+          <fieldset>
+            <legend data-zh="形狀">Shape</legend>
+            <label><input type="radio" name="seal-shape" value="square" checked><span data-zh="方章">Square</span></label>
+            <label><input type="radio" name="seal-shape" value="round"><span data-zh="圓章">Round</span></label>
+          </fieldset>
+        </div>
+        <div class="impressions">
+          <figure>
+            <img width="320" height="320" src="seals/wenkai-square-white.webp" alt="春日平安">
+            <figcaption data-zh="白文 · 紅底留白">White cutouts</figcaption>
+          </figure>
+          <figure>
+            <img width="320" height="320" src="seals/wenkai-square-red.webp" alt="春日平安">
+            <figcaption data-zh="朱文 · 紅字紅框">Red lettering</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="seal-actions">
+        <p data-zh="本站展示預製圖樣。本機版可輸入一至四字製作印章，也能打字或手寫簽名。可加上日期標記，另存透明底 PNG 或直接套用到 PDF。">This preview uses fixed samples. Install locally to make a seal with one to four characters, type a signature or draw one. Add a Date mark, then save a transparent PNG or apply it to a PDF.</p>
+        <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="安裝本機版">Install locally</a>
+        <a class="tool-jump" href="#catalogue" data-zh="瀏覽全部 46 個工具">Browse all 46 tools</a>
+      </div>
+    </section>
+    <section class="installed" aria-labelledby="installed-heading">
+      <h2 id="installed-heading" data-zh="安裝後可以做什麼？">What can I do after installing?</h2>
+      <div>
+        <h3 data-zh="整批用印、壓縮或去識別化">Stamp, compress or redact in batches</h3>
+        <p data-zh="每批最多 12 份文件，PDF 合計最多 500 頁。輸入與輸出各限 60 MiB。逐份核對結果，成功的檔案可打包成 ZIP。">Use up to 12 documents and 500 PDF pages per batch. Inputs and outputs each have a 60 MiB limit. Review each result and download successful files in a ZIP.</p>
+      </div>
+      <div>
+        <h3 data-zh="送件前檢核與 PDF/A-2b 驗證">Check a submission and verify PDF/A-2b</h3>
+        <p data-zh="先檢核送件內容。Ghostscript 轉檔後，只有通過 veraPDF 驗證的 PDF/A-2b 才能下載。轉檔會使數位簽章失效，請保留原檔。">Run a pre-submission check. After Ghostscript converts the PDF, download the copy only if it passes veraPDF’s PDF/A-2b check. Keep the original because conversion invalidates digital signatures.</p>
+      </div>
+      <div>
+        <h3 data-zh="摘要與問答，附出處頁碼">Summaries and answers with page references</h3>
+        <p data-zh="只有選用逐句翻譯、文件問答與摘要時，才會將擷取的文字與提問傳給您設定的模型服務。長文件可能分多次計費。">Only optional translation and document Q&amp;A, including summaries, send extracted text and any question to your configured model provider. Long documents may incur multiple charges.</p>
+      </div>
+    </section>
     <section class="intro">
       <div>
         <h2 data-zh="先試試這份六頁圖鑑">Try the six-page field guide</h2>
@@ -31,11 +86,9 @@
         <p data-zh="儲存 .pdfstudio 專案，稍後可繼續編排。專案含完整來源 PDF，包括移除的頁面，請妥善保管。本站只在瀏覽器處理檔案。">Save a .pdfstudio project to pick up later. Keep it private. It includes the full source PDFs, even removed pages. Files stay in your browser on this site.</p>
         <p data-zh="按「多步流程」選「旋轉後裝訂」，逐步核對前後頁面。將小冊附加至工作台，再按復原。也能選取多份 PDF、單獨重試失敗檔案，並打包成 ZIP。">Open Workflows and choose Rotate &amp; bind. Compare pages at each step, append the booklet to Studio, then undo. For separate PDFs, retry only unfinished files and download a ZIP.</p>
         <p class="notice" data-zh="下載 JSON 可重用最多八個步驟。本機草稿預設關閉，可選 1 小時、24 小時或 7 天後到期。草稿含完整 PDF，請勿在共用裝置啟用。">Reuse up to eight steps with a JSON settings file. Local recovery is off by default. Keep one draft for 1 hour, 24 hours or 7 days on a personal device. It contains full source PDFs.</p>
-        <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="安裝本機版">Install locally</a>
-        <a class="btn ghost" href="#catalogue" data-zh="瀏覽工具">Explore tools</a>
         <p data-zh="選一頁按「標註與簽名」。畫一筆後旋轉頁面，儲存專案再開啟，檢查標註位置。按 Ctrl+K 或 ⌘K 可找指令或跳頁。">Select a page and choose Annotate &amp; sign. Draw a line, rotate the page and reopen the saved project. Press Ctrl+K or ⌘K to find commands or jump to a page.</p>
         <p data-zh="用「智慧分件」依書籤、文字、QR 或 Patch T 分隔，核對對照表後逐份下載或打包。標註無法移除敏感文字。">Split &amp; name by bookmark, text, QR or Patch T. Check the page map, then download individual files or a ZIP. Visual marks leave sensitive text intact.</p>
-        <p class="notice" data-zh="本機版另有 41 個工具。編輯器支援復原與重做。可取消載入，離線後可手動更新作業狀態。">Install locally for 41 tools, editor undo and redo, cancellable loading and manual job refresh after a connection failure.</p>
+        <p class="notice" data-zh="本機版編輯器支援復原與重做。可取消載入，離線後可手動更新作業狀態。">The installed editor supports undo and redo, cancellable loading and manual job refresh after a connection failure.</p>
       </div>
       <div class="card demo">
         <h2 data-zh="估算紙張用量">Estimate paper use</h2>
@@ -109,7 +162,7 @@
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.md">English</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.zh-TW.md">繁體中文</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/UPSTREAMS.md" data-zh="上游紀錄">Upstreams</a>
-      <a href="https://github.com/teddashh/pdf-helper/tree/v1.4.0" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
+      <a href="https://github.com/teddashh/pdf-helper/tree/v1.5.0" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
     </footer>
     </div>
   </main>

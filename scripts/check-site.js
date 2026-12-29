@@ -6,6 +6,43 @@ const { once } = require("node:events");
 const { chromium } = require("playwright");
 const { TOOLS } = require("../lib/doctools/registry");
 
+async function checkSeals(page, locale, width) {
+  const english = locale === "en";
+  assert.match(await page.textContent("#seals"), english ? /Static samples/ : /靜態範例/);
+  assert.match(await page.textContent("#seals"), english ? /Date mark/ : /日期標記/);
+  assert.match(await page.textContent("#seals"), /46/);
+  assert.match(await page.textContent(".installed"), /12.*500.*60 MiB/s);
+  assert.match(await page.textContent(".installed"), /Ghostscript.*veraPDF/s);
+  assert.match(await page.textContent(".installed"), english ? /model provider/ : /模型服務/);
+  const picker = page.locator("#seal-face");
+  if (!english) {
+    assert.equal(await picker.inputValue(), "zhimang");
+    assert(await page.isChecked('input[name="seal-shape"][value="round"]'));
+  }
+  const faces = await picker.locator("option").evaluateAll(items => items.map(item => item.value));
+  assert.equal(faces.length, 4);
+  const images = page.locator(".impressions img");
+  const pairs = new Set();
+  for (const face of faces) {
+    await picker.selectOption(face);
+    for (const shape of ["square", "round"]) {
+      await page.check('input[name="seal-shape"][value="' + shape + '"]');
+      const paths = await images.evaluateAll(async items => Promise.all(items.map(async image => {
+        await image.decode();
+        if (image.naturalWidth !== 320 || image.naturalHeight !== 320) throw Error(image.src);
+        return image.getAttribute("src");
+      })));
+      assert.deepEqual(paths, ["white", "red"].map(style => `seals/${face}-${shape}-${style}.webp`));
+      pairs.add(paths.join());
+    }
+  }
+  assert.equal(pairs.size, 8);
+  assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
+  if (process.env.SCREENSHOTS) {
+    await page.locator("#seals").screenshot({ path: `${process.env.SCREENSHOTS}/seals-${width}-${locale}.png` });
+  }
+}
+
 async function checkSite() {
   const app = express();
   app.use("/pdf-helper", express.static("_site"));
@@ -34,7 +71,7 @@ async function checkSite() {
       for (const locale of ["en", "zh-Hant"]) {
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
-        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.4.0"]');
+        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.5.0"]');
         assert.equal(await source.textContent(), locale === "en" ? "Source code · AGPL-3.0" : "原始碼 · AGPL-3.0");
         assert.equal(await page.locator("article").count(), TOOLS.length);
         assert.equal(await page.locator("#ps-layout option").count(),25);
@@ -52,6 +89,7 @@ async function checkSite() {
         if (process.env.SCREENSHOTS) {
           await page.screenshot({ path: `${process.env.SCREENSHOTS}/site-${width}-${locale}.png` });
         }
+        await checkSeals(page, locale, width);
         await page.click("#wf-open");
         await page.selectOption("#wf-preset","fold");
         for (let i=0;i<2;i++) await page.click("#wf-add");
@@ -59,6 +97,11 @@ async function checkSite() {
         assert.equal(await flow.locator("li").count(),4);
         assert(await flow.evaluate(el=>el.scrollWidth<=el.clientWidth),"workflow exceeds viewport");
         await page.click("#wf-close");
+        for (const id of ["seal-generate", "sign-draw", "sign-type", "doc-ask", "pdf-to-pdfa"]) {
+          await page.fill("#search", id);
+          assert.equal(await page.locator("article").count(), 1);
+          assert((await page.textContent("article small")).includes(id));
+        }
         await page.fill("#search", "pdf-merge");
         assert.equal(await page.locator("article").count(), 1);
         await page.fill("#search", "不存在-0");

@@ -16,8 +16,15 @@ const html = fs.readFileSync("docs/index.html","utf8") + fs.readFileSync("public
 const labels = [...html.matchAll(/data-zh="([^"]*)">([^<]*)</g)];
 assert.equal(labels.length, html.match(/data-zh=/g).length);
 for (const [, zh, en] of labels) bilingual({ en, zh });
-const files = ["index.html", "site.css", "site.js"];
-fs.mkdirSync("_site", { recursive: true });
+// Publish the anonymous samples only. The generator and its fonts stay local.
+const seal = tools.find(tool => tool.id === "seal-generate");
+const choices = key => seal.options.find(option => option.key === key).choices.map(choice => choice.value);
+const proofs = choices("font").flatMap(font => choices("shape").flatMap(shape =>
+  choices("style").map(style => `seals/${font}-${shape}-${style}.webp`)));
+const proofBytes = proofs.reduce((total, name) => total + fs.statSync("docs/" + name).size, 0);
+assert(proofBytes <= 300 * 1024, "Keep the static seal samples under 300 KiB");
+const files = ["index.html", "site.css", "site.js", ...proofs];
+fs.mkdirSync("_site/seals", { recursive: true });
 for (const file of files) fs.copyFileSync("docs/" + file, "_site/" + file);
 fs.cpSync("public/studio","_site/studio",{recursive:true});
 const assets = fs.readdirSync("_site/studio",{recursive:true,encoding:"utf8"})
