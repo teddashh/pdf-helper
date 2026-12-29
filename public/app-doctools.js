@@ -171,7 +171,8 @@
       .filter((option) => {
         if (!option.singleOnly || staged.length <= 1) return true;
         if (option.batchIf && matches(option.batchIf, values)) return true;
-        return option.batchKinds && staged.every((file) => option.batchKinds.includes(file.kind));
+        const rule = current.inputs;
+        return rule?.batchBytes && staged.filter(file => rule.groups[0].kinds.includes(file.kind)).length <= 1;
       });
   }
 
@@ -421,6 +422,15 @@
     const incoming = uploadId ? [null] : [...list];
     const notices = [];
     const errors = [];
+    const rule = current.inputs;
+    if (rule?.batchBytes && !uploadId) {
+      const max = rule.groups.reduce((n, group) => n + (group.count ?? group.max), 0);
+      const size = staged.reduce((n, file) => n + file.bytes, 0) + incoming.reduce((n, file) => n + file.size, 0);
+      if (staged.length + incoming.length > max || size > rule.batchBytes) {
+        $("msg").textContent = (lang() === "zh" ? "超過批次上限，未加入新檔案。" : "Batch limit exceeded. No files added. ") + label(rule);
+        return;
+      }
+    }
     if (!current.multiple && incoming.length > 1) {
       incoming.splice(1);
       notices.push(t("dt.oneFileOnly"));
@@ -468,6 +478,9 @@
     }
     renderFiles();
     rerenderOptions();
+    if (rule?.batchBytes && staged.filter(file=>rule.groups[0].kinds.includes(file.kind)).length > rule.groups[0].max) {
+      errors.push(label(rule));
+    }
     $("msg").textContent = [...errors, ...notices].join(" · ");
   }
 
@@ -625,7 +638,9 @@
     offerAttachments(job);
     const tool = catalogue.tools.find((x) => x.id === job.tool);
     const name = tool ? label(tool) : job.tool;
-    const state = t("dt.status." + job.status);
+    const batch = job.result?.report?.batch;
+    const state = batch?.failed ? (batch.succeeded ? (lang() === "zh" ? "部分失敗" : "Partial") : t("dt.status.failed"))
+      : t("dt.status." + job.status);
     const busy = job.status === "queued" || job.status === "running";
     const files = window.DocResults.files(job, esc);
     return (
@@ -637,9 +652,9 @@
       (job.error ? `<div class="hint" style="color:#c4314b">${esc(job.error)}</div>` : "") +
       (busy ? `<div class="dt-bar"><i style="width:${job.percent || 0}%"></i></div>` : "") +
       (files ? `<div class="dt-out">${files}</div>` : "") +
-      (job.result && job.result.report ? reportHtml(job, !!files, !!tool?.reportPrimary) : "") +
+      (job.result && job.result.report ? reportHtml(job, !!files, !!batch || !!tool?.reportPrimary) : "") +
       `</div>` +
-      `<span class="dt-st ${esc(job.status)}">${esc(state)}</span>` +
+      `<span class="dt-st ${esc(batch?.failed ? "failed" : job.status)}">${esc(state)}</span>` +
       (busy
         ? `<button type="button" class="btn ghost sm" data-cancel="${esc(job.id)}">${esc(t("dt.cancel"))}</button>`
         : "") +
@@ -669,6 +684,7 @@
     const button = e.target instanceof Element && e.target.closest("[data-drop]");
     if (!(button instanceof HTMLButtonElement)) return;
     staged.splice(Number(button.dataset.drop), 1);
+    if (current.inputs?.batchBytes) $("msg").textContent = "";
     renderFiles();
     rerenderOptions();
   });

@@ -316,11 +316,10 @@ test("both stamping tools ask the browser for a PDF and an image", () => {
     const tool = registry.catalogue().tools.find((t) => t.id === id);
     assert.ok(tool.inputs, `${id} should say what it wants`);
     assert.ok(tool.inputs.en && tool.inputs.zh, `${id} should ask in both languages`);
-    assert.deepEqual(
-      tool.inputs.groups.map((g) => g.count),
-      [1, 1],
-      `${id} takes exactly one of each`,
-    );
+    const [pdf, image] = tool.inputs.groups;
+    assert.equal(image.count, 1);
+    if (id === "pdf-stamp") assert.deepEqual([pdf.min, pdf.max], [1, 12]);
+    else assert.equal(pdf.count, 1);
     const wanted = tool.inputs.groups.flatMap((g) => g.kinds);
     assert.deepEqual(
       wanted.filter((kind) => !tool.accepts.includes(kind)),

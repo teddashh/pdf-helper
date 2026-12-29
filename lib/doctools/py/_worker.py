@@ -24,6 +24,7 @@ prose into the middle of the event stream.
 import json
 import sys
 import traceback
+from contextlib import contextmanager
 
 __all__ = ["WorkerError", "progress", "read_payload", "run"]
 
@@ -49,8 +50,27 @@ def _emit(event):
     _events.flush()
 
 
+_range = None
+
+
+@contextmanager
+def progress_range(number, count):
+    """Scale a serial worker's progress to its part of a batch."""
+    global _range
+    _range = (number, count)
+    try:
+        yield
+    finally:
+        _range = None
+
+
 def progress(percent=None, message=None):
     """Report progress. `percent` is 0-100; either field may be omitted."""
+    if _range:
+        number, count = _range
+        if percent is not None:
+            percent = ((number - 1) * 100 + percent) / count
+        message = f"{number}/{count} · {message or ''}"
     event = {"type": "progress"}
     if percent is not None:
         event["percent"] = max(0, min(100, int(percent)))

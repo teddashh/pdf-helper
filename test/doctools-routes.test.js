@@ -97,7 +97,7 @@ test("serves the full catalogue with ready flags", async () => {
   assert.strictEqual(cat.tools.find((t) => t.id === "pdf-merge").ordered, true);
   assert.strictEqual(cat.tools.find((t) => t.id === "pdf-fill").reportPrimary, true);
   assert.ok(cat.tools.find((t) => t.id === "pdf-metadata").requirements.length);
-  assert.strictEqual(cat.tools.find((t) => t.id === "deident").inputs.alternatives.length, 2);
+  assert.strictEqual(cat.tools.find((t) => t.id === "deident").inputs.groups[0].max, 12);
   assert.ok(!cat.tools.find((t) => t.id === "pdf-wordcount").inputs);
 });
 
@@ -241,16 +241,35 @@ test("checks a tool's required file combination before queueing it", async () =>
   for (const uploadIds of [[pdf.id], [image.id], [pdf.id, pdf.id]]) {
     const { status, body } = await submit({ tool: "pdf-stamp", uploadIds });
     assert.strictEqual(status, 400);
-    assert.match(body.error, /Two files: the PDF, and an image/);
+    assert.match(body.error, /1–12 PDFs and one stamp image/);
   }
 });
 
-test("rejects a de-identification batch that mixes PDFs and text", async () => {
+test("accepts independent de-identification of PDFs and text", async () => {
   const pdf = await upload("private.pdf");
   const text = await upload("private.txt", Buffer.from("ID: A123456789", "utf8"));
   const { status, body } = await submit({ tool: "deident", uploadIds: [pdf.id, text.id] });
-  assert.strictEqual(status, 400);
-  assert.match(body.error, /PDF files or text files/);
+  assert.strictEqual(status, 200);
+  const job = await settle(body.id);
+  assert.deepStrictEqual(job.result.report.batch, {succeeded:2, failed:0});
+  assert.equal(job.result.files[0].name, "masked.zip");
+});
+
+test("batch count and total bytes are enforced before queueing, including shared stamp bytes", async () => {
+  const pdf = await upload();
+  const image = await upload("chop.png", pngBytes);
+  const large = await upload("large.pdf", Buffer.concat([pdfBytes, Buffer.alloc(5 * 1024 * 1024 - pdfBytes.length)]));
+  const larger = await upload("larger.pdf", Buffer.concat([pdfBytes, Buffer.alloc(5 * 1024 * 1024)]));
+  for (const tool of ["pdf-stamp", "pdf-compress", "deident"]) {
+    const shared = tool === "pdf-stamp" ? [image.id] : [];
+    const count = await submit({tool,uploadIds:[...shared,...Array(13).fill(pdf.id)]});
+    assert.equal(count.status,400);
+    assert.match(count.body.error,/12/);
+    const ids = Array(12).fill(shared.length ? large.id : larger.id);
+    const size = await submit({tool,uploadIds:[...shared,...ids]});
+    assert.equal(size.status,400);
+    assert.match(size.body.error,/60 MiB/);
+  }
 });
 
 test("a merge requires at least two PDFs", async () => {

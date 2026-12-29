@@ -13,6 +13,7 @@ import os
 import re
 
 import pymupdf as fitz
+from _batch import batch
 from _marks import date_label, generate, with_date
 from _pdfutil import (
     describe,
@@ -59,7 +60,7 @@ def _int(options, key, default, low, high):
     return max(low, min(high, value))
 
 
-def _split_inputs(payload):
+def _split_inputs(payload, multiple=False):
     """Sort the uploads into the document and the chop.
 
     `kind` is sniffed from the magic bytes server-side, so this does not depend
@@ -74,11 +75,11 @@ def _split_inputs(payload):
         raise WorkerError("add the PDF you want to stamp", "no_pdf")
     if not images:
         raise WorkerError("add an image of the chop, signature or logo", "no_stamp")
-    if len(pdfs) > 1:
+    if not multiple and len(pdfs) > 1:
         raise WorkerError("stamp one PDF at a time", "too_many_pdfs")
     if len(images) > 1:
         raise WorkerError("use one stamp image at a time", "too_many_stamps")
-    return pdfs[0], images[0]
+    return (pdfs if multiple else pdfs[0]), images[0]
 
 
 def _prepare(item, options):
@@ -363,7 +364,11 @@ def handle(payload):
     out_dir = payload.get("outDir")
     if not out_dir:
         raise WorkerError("no output directory", "bad_request")
-    result = OPS[op](payload, out_dir)
+    if op == "stamp" and len(payload.get("inputs") or []) > 2:
+        pdfs, image = _split_inputs(payload, multiple=True)
+        result = batch(payload, out_dir, pdfs, op_stamp, "stamped.zip", shared=[image])
+    else:
+        result = OPS[op](payload, out_dir)
     progress(100, "done")
     return result
 
