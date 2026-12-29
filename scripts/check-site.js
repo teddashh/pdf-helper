@@ -23,17 +23,26 @@ async function checkSeals(page, locale, width) {
   assert.equal(faces.length, 4);
   const images = page.locator(".impressions img");
   const pairs = new Set();
+  async function verifyPair(face, shape) {
+    const paths = await images.evaluateAll(async items => Promise.all(items.map(async image => {
+      await image.decode();
+      if (image.naturalWidth !== 320 || image.naturalHeight !== 320) throw Error(image.src);
+      return image.getAttribute("src");
+    })));
+    assert.deepEqual(paths, ["white", "red"].map(style => `seals/${face}-${shape}-${style}.webp`));
+    pairs.add(paths.join());
+  }
   for (const face of faces) {
     await picker.selectOption(face);
+    // Changing the face also loads a pair in the previously selected shape.
+    // Let both responses decode before a second action can abort a download.
+    let selected = await page.inputValue('input[name="seal-shape"]:checked');
+    await verifyPair(face, selected);
     for (const shape of ["square", "round"]) {
+      if (shape === selected) continue;
       await page.check('input[name="seal-shape"][value="' + shape + '"]');
-      const paths = await images.evaluateAll(async items => Promise.all(items.map(async image => {
-        await image.decode();
-        if (image.naturalWidth !== 320 || image.naturalHeight !== 320) throw Error(image.src);
-        return image.getAttribute("src");
-      })));
-      assert.deepEqual(paths, ["white", "red"].map(style => `seals/${face}-${shape}-${style}.webp`));
-      pairs.add(paths.join());
+      await verifyPair(face, shape);
+      selected = shape;
     }
   }
   assert.equal(pairs.size, 8);
