@@ -2,7 +2,7 @@
 
 [繁體中文](README.zh-TW.md) · [Interactive catalogue](https://teddashh.github.io/pdf-helper/) · [Dependencies and references](UPSTREAMS.md)
 
-Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illustrated field guide or drop in your files. The static site reads and writes PDFs in your browser. [Install locally](#installation) to run the 41 document tools, including OCR, forms, stamps, visual comparison and Office conversion.
+Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illustrated field guide or drop in your files. The static site reads and writes PDFs in your browser. [Install locally](#installation) to run the 46 document tools, including OCR, forms, stamps, visual comparison and Office conversion.
 
 ![Page Studio showing six illustrated PDF pages, page controls and print settings](docs/studio.png)
 
@@ -13,6 +13,26 @@ In **Page Studio**, press Ctrl+K or ⌘K to find an action or enter a page numbe
 **Split & name** can use bookmarks, text, blank separators, a specific QR code or a Patch T sheet. Check the page map and download a part or grouped ZIPs. Each ZIP holds up to 12 parts and 60 MiB. QR decoding and markup work in the browser, including on Pages.
 
 For an **Image-only copy**, choose a range, rotate or annotate the pages, then pick the original size, handout or booklet layout. The browser renders each slot locally at up to 144 DPI with a 4,096 pixel long-edge limit. Visible information can still be read by people and OCR. Redact sensitive text first and review the result. For PDFs with optional layers, use this copy mode. Ordinary export stops to avoid revealing hidden layers.
+
+### Make a seal or signature
+
+Choose an installed tool below. Download the transparent PNG or click once to carry it into **Stamp & signature** (`pdf-stamp`) or **Straddle seal** (`pdf-seam-stamp`), then add the PDF. Use only authorized artwork and keep reusable images private.
+
+| Tool | What to do |
+|---|---|
+| [Make a seal](http://127.0.0.1:3000/apps/doctools#seal-generate) | Enter 1–4 characters. Choose a square or circle, columns or rows, and fresh or weathered ink. White letters are transparent cutouts that show the page beneath. Red letters have a red frame. |
+| [Type a signature](http://127.0.0.1:3000/apps/doctools#sign-type) | Enter a name of up to 32 characters to make a font signature. Seals and typed signatures share four bundled typefaces. Switch fonts if a character is missing. |
+| [Draw a signature](http://127.0.0.1:3000/apps/doctools#sign-draw) | Write with a mouse, pen or finger. The tool trims the transparent margins. |
+
+For `陳小明印`, columns read down from the right (top row `明陳`, bottom row `印小`). Rows read from the left (`陳小` above `明印`). Set pages, position and width for ordinary stamping. A straddle seal divides one image across the page edges of one PDF. Reduce pages per seal if the strips are too narrow.
+
+**Date mark** is off by default. Add it once, either when making the image or applying it to the PDF. Leave the value blank for local time at execution, or enter a Gregorian date like `2026-12-29` or `2026-12-29T14:30`. The ROC calendar displays the latter as `115/12/29 14:30`. The date mark scales, rotates and splits with the artwork. These images provide no verification of identity or time.
+
+### Batch downloads
+
+Choose multiple documents in `pdf-compress`, `pdf-stamp` or `deident` to apply the same settings to each. Each batch accepts up to 12 documents and 500 PDF pages. The 60 MiB input limit includes one shared image for stamping. Outputs have a separate 60 MiB limit before ZIP compression. Check the per-file report. Only successes appear in the ZIP. A preview or a batch with no successes produces no ZIP.
+
+`deident` can mix PDFs with TXT, CSV, MD, JSON and XML files. Each text file produces a separate UTF-8 `.txt` with a BOM. To keep selected PDF matches using preview codes, reuse the same files in the same order.
 
 ### Installed tools
 
@@ -32,7 +52,7 @@ Use the compact catalogue to hide descriptions while keeping warnings visible. T
 | Inspect unused images | `pdf-hidden-scan` with `{"thumbnails":true}` | Previews may contain private material. Removal requires `"removeImages":true` and checks page renders again. Keep the original. |
 | Tile a logo | `pdf-watermark` with one image and PDFs, `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` makes every page a picture, including pages outside the watermark range. Text search, links and form interactivity are lost. |
 
-### Check a cropped or redacted file on main
+### Check a cropped or redacted file
 
 Run **Hidden content scan** on the installed app before sharing. The report counts characters, images and drawings outside each crop box and lists images whose original pixels extend past a clipping path. Image checks use sampling. Small or low-contrast details can be missed. If inspection is incomplete, split the file and check again.
 
@@ -78,7 +98,7 @@ Save the project before leaving. **Continue with** sends the composed PDF to a c
 
 ## Installation
 
-Use Node.js 24 and Python 3.14. The tested Linux setup uses LibreOffice for Office conversion and Tesseract for OCR. Install the following packages for full coverage on Debian or Ubuntu.
+Use Node.js 24 and Python 3.14. Once installed, stamping, signing and basic PDF tools work offline without an API key. Skip the first two Debian or Ubuntu commands if you do not need Office conversion or OCR.
 
 ```sh
 sudo apt-get update
@@ -93,6 +113,20 @@ npm start
 ```
 
 Open [PDF Helper](http://127.0.0.1:3000/apps/pdf). Search in English or Traditional Chinese. The catalogue flags missing prerequisites. Open [conversion](http://127.0.0.1:3000/apps/convert) to choose a format based on the file you select. Each tool has a direct link, such as [the page editor](http://127.0.0.1:3000/apps/doctools#pdf-editor). Keep the same browser profile to see previous jobs.
+
+### Optional PDF/A-2b setup
+
+Install Ghostscript, Java and the veraPDF CLI on Linux. Choose a new installation directory. To reuse a [downloaded installer](UPSTREAMS.md#pdfa-2b), set `VERAPDF_ARCHIVE` to its ZIP path first. Keep `gs`, `java` and `verapdf` on PATH when starting the app.
+
+```sh
+sudo apt-get install -y ghostscript openjdk-21-jre-headless curl unzip
+mkdir -p "$HOME/.local"
+bash scripts/install-verapdf.sh "$HOME/.local/vera"
+export PATH="$HOME/.local/vera:$PATH"
+npm start
+```
+
+Choose one PDF in [PDF to PDF/A-2b](http://127.0.0.1:3000/apps/doctools#pdf-to-pdfa) or **Convert files**. Ghostscript converts locally. Only a file that passes veraPDF’s 2b profile is available as `*-pdfa-2b.pdf`. Keep the original. Conversion invalidates digital signatures and can flatten forms. Review the report, page count and appearance before running **Pre-submission check**. Test with `REQUIRE_PDFA=1 node --test test/pdfa.test.js` and `node scripts/check-pdfa.js`. The latter needs the Chromium setup below.
 
 ## Scanning and printing
 
@@ -125,12 +159,18 @@ Under `/api/apps/doctools`, keep the same cookie jar for every request.
 3. Poll `GET /jobs/{id}` while status is `queued` or `running`. On `done`, read `result.report` and `result.files`. Download each URL-encoded filename from `GET /jobs/{id}/files/{name}`. Other terminal states are `failed`, `cancelled` and `interrupted`.
 4. List recent jobs with `GET /jobs`, cancel with `POST /jobs/{id}/cancel` or remove a staged input after processing with `DELETE /uploads/{id}`.
 
-For the next job, send an empty `POST /jobs/{id}/files/{name}/stage` for a completed PDF result. The server checks ownership, filename, size and PDF signature, then makes an independent staged copy. Inspect its metadata with `GET /uploads/{id}`. Pass the returned upload ID in the next job's `uploadIds`. Both endpoints require the original session. An expired result must be regenerated. Insert these commands at the end of `docs/booklet.sh` before the cookie jar is removed.
+For the next job, send an empty `POST /jobs/{id}/files/{name}/stage` for a completed PDF result. The server checks ownership, filename, size and PDF signature, then makes an independent staged copy. Inspect its metadata with `GET /uploads/{id}`. Pass the returned upload ID in the next job's `uploadIds`. The same staging route accepts PNG results exclusively from `seal-generate`, `sign-type` and `sign-draw`. Use the PNG upload ID alongside the PDF IDs in the next stamp job. Both endpoints require the original session. An expired result must be regenerated. Insert these commands at the end of `docs/booklet.sh` before the cookie jar is removed.
 
 ```sh
 next=$(curl -fsS -b "$jar" -X POST "$api/jobs/$job/files/booklet.pdf/stage" | jq -er .id)
 curl -fsS -b "$jar" "$api/uploads/$next"
 curl -fsS -b "$jar" --json "$(jq -nc --arg id "$next" '{tool:"pdf-wordcount",uploadIds:[$id],options:{}}')" "$api/jobs"
+```
+
+For example, send this body to `POST /jobs` to make a square seal with an ROC date mark. No upload is needed.
+
+```json
+{"tool":"seal-generate","uploadIds":[],"options":{"text":"陳小明印","font":"wenkai","dateMark":"date","dateFormat":"roc","dateValue":"2026-12-29"}}
 ```
 
 ## Runtime and privacy
@@ -145,7 +185,18 @@ The server binds to 127.0.0.1. Use it on a trusted computer. Anyone with access 
 | `DOCTOOLS_LANE_GENERAL`, `DOCTOOLS_LANE_OFFICE`, `DOCTOOLS_LANE_OCR` | SQLite tracks three general workers, one Office worker and one OCR worker by default. Keep Office serialized. |
 | `DOCTOOLS_WORKER_TIMEOUT_MS` | 300,000 ms unless a tool sets its own deadline. On POSIX, cancellation also stops subprocesses before reusing the slot. |
 
-Translation is optional. It sends text to the selected provider and may incur charges. Only enable it for documents you can share. Supply the provider key through the process environment and start with `PDF_ENABLE_TRANSLATION=1 npm start`. The default is `openai:gpt-4o` with `OPENAI_API_KEY`. Set `PPTX_ROLE_TRANSLATE=provider:model` to change it. See [provider settings](lib/ai/agents.config.json). A provider endpoint override such as `LLM_BASE_OPENAI` must point to a trusted service. Tests use local fixtures.
+### Optional text services
+
+**Only sentence translation and document Q&A / summary can send text to your chosen provider. Both are independently off by default. With both off, all text stays on your device.** Transmission happens only when you enable and run the corresponding tool. Use documents you can share. Provider charges may apply. Questions and reports also stay in local job history.
+
+Supply your own API key in the process environment and choose one start command below. The default is `openai:gpt-4o` with `OPENAI_API_KEY`. Set `PPTX_ROLE_DOC_ASK` or `PPTX_ROLE_TRANSLATE` independently to `provider:model`. Other [configured providers](lib/ai/agents.config.json) are `anthropic` (`ANTHROPIC_API_KEY`) and `google` (`GOOGLE_API_KEY`). Point endpoint overrides like `LLM_BASE_OPENAI` only at a trusted service. Redirects are refused.
+
+```sh
+PDF_ENABLE_DOC_ASK=1 npm start
+PDF_ENABLE_TRANSLATION=1 npm start
+```
+
+[Document Q&A and summary](http://127.0.0.1:3000/apps/doctools#doc-ask) accepts one PDF. Use `{"mode":"summary","language":"en"}` or `{"mode":"ask","question":"When is payment due?","language":"en"}` (up to 1,000 characters). The tool sends extracted text, PDF page numbers and your question in batches. Long documents can need extra calls to combine answers. If more than 32 batches of up to 12,000 characters are needed, processing stops before transmission. Split the PDF first. The report lists skipped pages without text. Run OCR on scans. The tool checks each excerpt against its PDF page, starting at 1. Verify the model’s interpretation yourself.
 
 ## Verification and publishing
 
@@ -157,6 +208,9 @@ npm run typecheck
 npm run lint
 npm test
 npm run smoke
+node scripts/check-marks.js
+node scripts/check-batch.js
+node scripts/browser-doc-ask.js
 node scripts/check-chain.js
 node scripts/check-editor.js
 node scripts/check-studio.js
@@ -179,7 +233,7 @@ npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.4.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
+Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.5.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
 
 The two-part scan and print check exercised all nine operations with two uploads, seven server-side handoffs and nine approvals. Downloads matched approved previews byte for byte. Twelve concurrent submissions covered cancellation, a process restart and exact retrieval of a completed PDF.
 
@@ -212,6 +266,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## License and source
 
-The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.4.0 source](https://github.com/teddashh/pdf-helper/tree/v1.4.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.5.0 source](https://github.com/teddashh/pdf-helper/tree/v1.5.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
 
-Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md#browser-engines) and the license files distributed with each resource. The license above does not apply to documents you process.
+Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md) and the license files distributed with each resource. The license above does not apply to documents you process.
