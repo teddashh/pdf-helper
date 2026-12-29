@@ -147,3 +147,41 @@ test("upload handles never coerce nested arrays or objects to a filename", t=>{
   }
   assert.equal(store.get("a",id).id,id);
 });
+
+test("cancellation, validation failure and restart discard scratch PDFs once workers stop", async t => {
+  const directory = temp(t);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const runner = async (job, {dir}) => {
+    const scratch = path.join(dir,"out","archive");
+    fs.mkdirSync(scratch,{recursive:true});
+    fs.writeFileSync(path.join(scratch,"source.pdf"),pdf);
+    fs.writeFileSync(path.join(scratch,"candidate.pdf"),pdf);
+    if (job.params.wait) await gate;
+    throw new Error("validation failed");
+  };
+  const q = new JobQueue({directory,runner});
+  t.after(()=>q.close());
+  const job = {...request,tool:"pdf-to-pdfa"};
+  const a = q.submit({...job,params:{wait:true}});
+  await new Promise(resolve=>setImmediate(resolve));
+  q.cancel(a.id,request.owner);
+  const files = id => path.join(q.jobDir(id),"out","archive");
+  assert(fs.existsSync(files(a.id)));
+  release();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(q.get(a.id,request.owner).status,"cancelled");
+  assert(!fs.existsSync(files(a.id)));
+  const b = q.submit(job);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(q.get(b.id,request.owner).status,"failed");
+  assert(!fs.existsSync(files(b.id)));
+  const c = q.submit(job);
+  fs.mkdirSync(files(c.id),{recursive:true});
+  fs.writeFileSync(path.join(files(c.id),"source.pdf"),pdf);
+  q.close();
+  const fresh = new JobQueue({directory,runner});
+  t.after(()=>fresh.close());
+  assert.equal(fresh.get(c.id,request.owner).status,"interrupted");
+  assert(!fs.existsSync(files(c.id)));
+});
