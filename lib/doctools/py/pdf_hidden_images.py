@@ -332,12 +332,17 @@ def _box_reason(doc, placed, x):
         if box is None:
             return None
         page = doc[pno]
-        r = fitz.Rect(*box) * page.transformation_matrix
-        r.normalize()
-        crop = page.cropbox
-        if r.x1 <= 0 or r.y1 <= 0 or r.x0 >= crop.width or r.y0 >= crop.height:
+        # The content matrix is in unrotated PDF coordinates. On rotated
+        # pages PyMuPDF's transformation_matrix may omit the CropBox offset.
+        crop, top = page.cropbox, page.mediabox.y1
+        visible = fitz.Rect(crop.x0, top - crop.y1, crop.x1, top - crop.y0)
+        if visible.is_empty:
+            return None
+        r = fitz.Rect(*box)
+        user_unit = (page.rect.height if page.rotation % 180 else page.rect.width) / crop.width
+        if not r.intersects(visible):
             reason = reason or "outside-page"
-        elif max(r.width, r.height) < TINY_PT:
+        elif max(r.width, r.height) * user_unit < TINY_PT:
             w, h = _size(doc, x)
             if w * h < TINY_MIN_PIXELS:
                 return None

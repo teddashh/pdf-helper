@@ -96,3 +96,29 @@ test("oversized clipping paths cause an explicit incomplete review",async()=>{
   assert.ok(headings(result).includes("Incomplete inspection"));
   assert.ok(!headings(result).includes("Nothing found"));
 });
+
+test("visible images survive removal on rotated pages with offset crop boxes",async()=>{
+  const file={name:"rotated.pdf",path:path.join(root,"rotated.pdf"),kind:"pdf"};
+  execFileSync(resolvePython(),["-c",`
+import pymupdf as pdf,sys
+with pdf.open() as doc:
+    for angle in (0,90,180,270):
+        p = doc.new_page(width=600,height=500)
+        p.set_mediabox((25,35,625,535))
+        image = pdf.Pixmap(pdf.csRGB,pdf.IRect(0,0,90,90),False)
+        image.set_rect(image.irect,(angle//2,10,20))
+        p.insert_image((340,270,430,360),pixmap=image)
+        p.set_cropbox((300,250,470,450))
+        p.set_rotation(angle)
+    doc.save(sys.argv[1])
+`,file.path]);
+  const result=await scan(file);
+  assert.doesNotMatch(JSON.stringify(result.report),/Outside page/);
+  const clean=await scan(file,{removeImages:true});
+  execFileSync(resolvePython(),["-c",`
+import pymupdf as pdf,sys
+with pdf.open(sys.argv[1]) as doc:
+    for p in doc:
+        assert p.get_pixmap().pixel(int(p.rect.width/2), int(p.rect.height/2))[1]==10
+`,clean.files[0].path]);
+});
