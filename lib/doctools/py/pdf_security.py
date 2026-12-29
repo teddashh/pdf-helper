@@ -606,7 +606,9 @@ def op_hidden_scan(payload, out_dir):
         ]
 
         with open(item["path"], "rb") as original:
-            images = pdf_hidden_images.scan(doc, original.read(), with_thumbs=options.get("thumbnails", False))
+            images, clipped, incomplete = pdf_hidden_images.scan(
+                doc, original.read(), with_thumbs=options.get("thumbnails", False)
+            )
         names = {
             "unused": _t("Unused resource", "未繪製資源"), "orphan": _t("Unreferenced", "未引用"),
             "thumbnail": _t("Embedded thumbnail", "內嵌縮圖"), "outside-page": _t("Outside page", "頁外"),
@@ -629,6 +631,18 @@ def op_hidden_scan(payload, out_dir):
         ]
         page = _t("Page", "頁")
         sections[0]["rows"].append([_t("Hidden images", "未顯示的圖片"), str(len(images))])
+        if incomplete:
+            sections.append(_note("Incomplete inspection", "檢查未完成",
+                                   "Some image clips could not be checked. Review the visible pages before sharing.",
+                                   "部分圖片裁切範圍無法檢查，分享前請逐頁確認。"))
+        if clipped:
+            sections[0]["rows"].append([_t("Clipped images", "局部被裁切的圖片"), str(len(clipped))])
+            sections.append(_table("Clipped images", "局部被裁切的圖片",
+                                   [page, _t("Original pixels", "原圖像素")],
+                                   [[", ".join(map(str, pages[:30])), f"{w}×{h}"] for pages,w,h in clipped[:500]]))
+            sections.append(_note("Before sharing", "分享前請核對",
+                                   "Removing hidden images leaves clipped content intact. Use an image-only copy and review it.",
+                                   "清除未顯示圖片仍會保留被裁切的內容。請輸出純影像副本並逐頁核對。"))
         if images:
             rows = []
             for entry in images[:500]:

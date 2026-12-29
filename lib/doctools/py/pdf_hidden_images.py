@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Adapted 2026-12-26 from Jason Tools jt-doc-tools v1.17.97:
 # https://github.com/jasoncheng7115/jt-doc-tools/blob/cb41f55b310c8a5252dd6bd42972bcec9fcca599/app/core/pdf_hidden_images.py
-# Changes: PyMuPDF imports, resource bounds and local I/O.
+# Clip tracking adapted from jt-doc-tools v1.18.0 (AGPL-3.0):
+# https://github.com/jasoncheng7115/jt-doc-tools/commit/5ab04431876da69fd7740ad415aeaa85f4d31db7
+# Changes: optional path tracking, bounded inspection, PyMuPDF imports and local I/O.
 """找出 PDF 裡「頁面上看不到」的圖片，並可清除。**只 import `fitz` 與標準函式庫**（隔離子行程會載入）。
 
 做法是照頁面內容實際畫出的物件走一遍（含表單物件、註解外觀），算出每張圖畫在哪裡，
@@ -22,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import re
 
 import pymupdf as fitz
@@ -45,6 +48,12 @@ _TOKEN = re.compile(
     rb"|/[^\s/<>\[\](){}%]*"
     rb"|[\[\]{}]"
     rb"|[^\s/<>\[\](){}%]+", re.DOTALL)
+_PATH_ARGS = {b"m": 2, b"l": 2, b"c": 6, b"v": 4, b"y": 4, b"re": 4, b"h": 0}
+_PATH_END = {b"n", b"f", b"F", b"f*", b"S", b"s", b"B", b"B*", b"b", b"b*"}
+MAX_CLIP_OPS = 5000
+MAX_CLIPS = 32
+MAX_MASKS = 1024
+MAX_SAMPLED_PIXELS = 64_000_000
 _INLINE_END = re.compile(rb"\sEI(?=[\s/]|$)")
 _IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
@@ -66,9 +75,10 @@ def _name(raw: str) -> str:
     return re.sub(r"#([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), raw)
 
 
-def _ops(data: bytes):
+def _ops(data: bytes, track_clips=False):
     """內容串流 → 只留會影響位置的指令：('q',)、('Q',)、('cm', 矩陣)、('Do', 名稱)。"""
     out, nums, last, pos = [], [], None, 0
+    path, rule = [], None
     while True:
         m = _TOKEN.search(data, pos)
         if not m:
@@ -91,6 +101,16 @@ def _ops(data: bytes):
             out.append(("cm", tuple(nums[-6:])))
         elif t == b"Do" and last is not None:
             out.append(("Do", last))
+        elif track_clips and t in _PATH_ARGS:
+            count = _PATH_ARGS[t]
+            if len(path) <= MAX_CLIP_OPS and len(nums) >= count:
+                path.append((t.decode(), *nums[len(nums)-count:]))
+        elif track_clips and t in (b"W", b"W*"):
+            rule = t.decode()
+        elif track_clips and t in _PATH_END:
+            if rule:
+                out.append(("clip", rule, tuple(path) if len(path) <= MAX_CLIP_OPS else None))
+            path, rule = [], None
         elif t == b"ID":                      # 內嵌影像的資料：跳到 EI
             e = _INLINE_END.search(data, pos)
             pos = e.end() if e else len(data)
@@ -98,8 +118,11 @@ def _ops(data: bytes):
 
 
 class _Walker:
-    def __init__(self, doc):
+    def __init__(self, doc, *, track_clips=False):
         self.doc = doc
+        self.track_clips = track_clips
+        self.placements = {}
+        self.incomplete = False
         self.images = {x for x in range(1, doc.xref_length()) if self._is_image(x)}
         self.placed: dict[int, list] = {}      # xref -> [(頁, 框或 None)]；None ＝ 一律當作看得到
         self.listed: dict[int, set] = {}       # xref -> 列在哪些頁的資源裡
@@ -177,23 +200,30 @@ class _Walker:
         for x in self.reach(text) if text else ():
             self.placed.setdefault(x, []).append((pno, None))
 
-    def run(self, pno, data, res, ctm, depth=0, stack=()):
-        ops = data if isinstance(data, list) else _ops(data)
+    def run(self, pno, data, res, ctm, depth=0, stack=(), clips=()):
+        ops = data if isinstance(data, list) else _ops(data, self.track_clips)
         saved = []
         for op in ops:
             if op[0] == "q":
-                saved.append(ctm)
+                saved.append((ctm, clips))
             elif op[0] == "Q":
                 if saved:
-                    ctm = saved.pop()
+                    ctm, clips = saved.pop()
             elif op[0] == "cm":
                 ctm = _mul(op[1], ctm)
+            elif op[0] == "clip":
+                if op[2] is None or len(clips) >= MAX_CLIPS:
+                    self.incomplete = True
+                else:
+                    clips += ((op[1], op[2], ctm),)
             else:
                 x = (res or {}).get("x", {}).get(op[1])
                 if x is None:
                     continue
                 if x in self.images:
                     self.placed.setdefault(x, []).append((pno, _unit_box(ctm)))
+                    if self.track_clips:
+                        self.placements.setdefault(x, []).append((pno, ctm, clips))
                     continue
                 if self._key(x, "Subtype") != ("name", "/Form") or x in stack:
                     continue
@@ -201,19 +231,28 @@ class _Walker:
                     continue                            # 裡面沒有圖，不用細看
                 self._forms += 1
                 if depth >= MAX_FORM_DEPTH or self._forms > MAX_FORM_RUNS:
+                    self.incomplete = True
                     self._always(f"{x} 0 R", pno)       # 太深 / 太多：不細算，當作看得到
                     continue
                 if x not in self._ops_cache:
                     try:
-                        self._ops_cache[x] = _ops(self.doc.xref_stream(x) or b"")
+                        self._ops_cache[x] = _ops(self.doc.xref_stream(x) or b"", self.track_clips)
                     except (ValueError, RuntimeError, TypeError, IndexError, OverflowError, OSError):
+                        self.incomplete = True
                         self._ops_cache[x] = []
                 own = self.resources(x) if self._key(x, "Resources")[0] in ("dict", "xref") else res
                 nums = [float(n) for n in re.findall(r"-?\d*\.?\d+", self._key(x, "Matrix")[1])]
                 m = tuple(nums) if len(nums) == 6 else _IDENT
                 if own is not res:
                     self._always((own or {}).get("other", ""), pno)
-                self.run(pno, self._ops_cache[x], own, _mul(m, ctm), depth + 1, stack + (x,))
+                inner = _mul(m, ctm)
+                child_clips = clips
+                if self.track_clips:
+                    box = [float(n) for n in re.findall(r"-?\d*\.?\d+", self._key(x, "BBox")[1])]
+                    if len(box) == 4:
+                        a, b, c, d = box
+                        child_clips += (("W", (("re", a, b, c-a, d-b),), inner),)
+                self.run(pno, self._ops_cache[x], own, inner, depth + 1, stack + (x,), child_clips)
 
     def walk(self):
         for pno in range(self.doc.page_count):
@@ -310,7 +349,11 @@ def _box_reason(doc, placed, x):
 
 def find(doc) -> list[dict]:
     """回目前版本裡看不到的圖片：[{xref, reason, pages(從 1 起), width, height}]。"""
-    w = _Walker(doc)
+    return _hidden(_Walker(doc))
+
+
+def _hidden(w):
+    doc = w.doc
     if not w.images:
         return []
     w.walk()
@@ -370,12 +413,128 @@ def find_old_versions(doc, data: bytes, with_thumbs=False) -> list[dict]:
     return out
 
 
-def scan(doc, data: bytes = b"", with_thumbs=True) -> list[dict]:
-    rows = find(doc)
+def _clip_mask(media, matrix, clips, size):
+    """Map each clip into image space. Black is visible, white is hidden."""
+    inverse = fitz.Matrix(*matrix)
+    if inverse.invert():
+        raise ValueError("singular image transform")
+    x, y, right, top = media
+    paper = ("W", (("re", x, y, right-x, top-y),), _IDENT)
+    commands = []
+    width, height = size
+    for rule, path, ctm in (*clips, paper):
+        transform = fitz.Matrix(*ctm) * inverse
+        if len(path) == 1 and path[0][0] == "re" and transform.is_rectilinear:
+            _, a, b, w, h = path[0]
+            bounds = fitz.Rect(a, b, a+w, b+h).normalize() * transform
+            if bounds.contains(fitz.Rect(0, 0, 1, 1)):
+                continue
+        transform *= fitz.Matrix(width, height)
+        for op, *args in path:
+            if op == "re":
+                a, b, w, h = args
+                points = [(a,b), (a+w,b), (a+w,b+h), (a,b+h)]
+                steps = [("m", points[:1]), *(("l", [p]) for p in points[1:]), ("h", [])]
+            else:
+                steps = [(op, list(zip(args[::2], args[1::2])))]
+            for token, points in steps:
+                values = [v for point in points for v in fitz.Point(*point) * transform]
+                if any(not math.isfinite(v) or abs(v) > 1e8 for v in values):
+                    raise ValueError("clip coordinate out of range")
+                commands.append(" ".join([*(f"{v:.5f}" for v in values), token]))
+        commands.append(rule + " n")
+    if not commands:
+        return None
+    # Only numeric coordinates and allowlisted path operators enter this page.
+    from PIL import Image
+    with fitz.open() as mask_doc:
+        page = mask_doc.new_page(width=width, height=height)
+        stream = mask_doc.get_new_xref()
+        mask_doc.update_object(stream, "<<>>")
+        commands.append(f"0 g 0 0 {width} {height} re f")
+        mask_doc.update_stream(stream, "\n".join(commands).encode("ascii"))
+        page.set_contents(stream)
+        pixels = page.get_pixmap(colorspace=fitz.csGRAY)
+        return Image.frombytes("L", size, pixels.samples)
+
+
+def _detail_outside(doc, xref, mask):
+    """Ignore uniform scanner margins and pixels just touching the clip."""
+    from PIL import Image, ImageFilter, ImageStat
+    interior = mask.filter(ImageFilter.MinFilter(3)).point(lambda v: 255 if v == 255 else 0)
+    count = interior.histogram()[255]
+    if count < mask.width * mask.height * 0.03:
+        return False
+    pix = fitz.Pixmap(doc, xref)
+    if pix.colorspace is None:
+        return False
+    if pix.colorspace.n != 3:
+        pix = fitz.Pixmap(fitz.csRGB, pix)
+    if pix.alpha:
+        pix = fitz.Pixmap(pix, 0)
+    if (pix.width, pix.height) != mask.size:
+        pix = fitz.Pixmap(pix, mask.width, mask.height, None)
+    image = Image.frombytes("RGB", mask.size, pix.samples)
+    for channel in image.split():
+        median = int(ImageStat.Stat(channel, interior).median[0])
+        different = sum(n for i, n in enumerate(channel.histogram(interior)) if abs(i-median) > 24)
+        if different > max(8, count * 0.0005):
+            return True
+    return False
+
+
+def _clipped(w, hidden):
+    """Intersect hidden regions across uses. Never add these to the deletion list."""
+    from PIL import ImageChops
+    doc = w.doc
+    rows = []
+    left, masks_left, path_budget = MAX_SAMPLED_PIXELS, MAX_MASKS, 200000
+    skip = hidden | _masks(doc, w.images)
+    for xref, uses in w.placements.items():
+        if xref in skip or any(box is None for _, box in w.placed[xref]):
+            continue
+        width, height = _size(doc, xref)
+        if min(width, height) < 2:
+            continue
+        scale = min(1, 384 / max(width, height))
+        size = max(2,round(width*scale)), max(2,round(height*scale))
+        concealed = None
+        try:
+            for pno, matrix, clips in uses:
+                path_budget -= sum(len(path) for _,path,_ in clips)
+                if masks_left <= 0 or path_budget < 0:
+                    w.incomplete = True
+                    return rows
+                mask = _clip_mask(doc[pno].mediabox, matrix, clips, size)
+                if mask is None:
+                    concealed = None
+                    break
+                masks_left -= 1
+                concealed = mask if concealed is None else ImageChops.darker(concealed, mask)
+            if concealed is None or not concealed.getbbox():
+                continue
+            if width * height > min(12000000, left):
+                w.incomplete = True
+                continue
+            left -= width * height
+            if _detail_outside(doc, xref, concealed):
+                pages = sorted({pno+1 for pno, _, _ in uses})
+                rows.append((pages, width, height))
+        except (RuntimeError, ValueError, TypeError, IndexError, OverflowError, OSError):
+            w.incomplete = True
+    return rows
+
+
+def scan(doc, data: bytes = b"", with_thumbs=True):
+    walker = _Walker(doc, track_clips=True)
+    rows = _hidden(walker)
+    clipped = _clipped(walker, {r["xref"] for r in rows})
     if with_thumbs:
         for r in rows[:MAX_THUMBS]:
             r["thumb"] = thumb(doc, r["xref"])
-    return rows + (find_old_versions(doc, data, with_thumbs) if data else [])
+    if data:
+        rows.extend(find_old_versions(doc, data, with_thumbs))
+    return rows, clipped, walker.incomplete
 
 
 def remove(doc) -> int:
