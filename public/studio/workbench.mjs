@@ -748,14 +748,22 @@ async function mount() {
     try{
       const {openMaker}=await import("./maker.mjs");
       if(busy || root.querySelector("dialog[open]")) return;
-      const at=plan.selection[0];
-      const page=plan.pages[at];
-      const target=plan.selection.length!==1 ? "" : (sample ?
-        ui("Try on sample","套用至範例") : ui("Place on page "+(at+1),"放到第 "+(at+1)+" 頁"));
-      openMaker(root,ui,download,target,mark=>{
-        if(busy || plan.selection[0]!==at || plan.pages[at]!==page) return explain(Error("page"));
+      const destination=()=>({count:plan.pages.length,page:(plan.selection[0]??0)+1,sample});
+      openMaker(root,ui,download,destination(),(mark,at)=>{
+        if(busy || !plan.pages[at]) return explain(Error("page"));
+        choose(at,false,false);
         annotate(mark);
-      },initial);
+      },initial,{
+        async load(file){
+          if((!sample && plan.pages.length) || /\.pdfstudio$/i.test(file.name))
+            throw Error(ui("Choose a PDF file.","請選擇 PDF 檔案。"));
+          if(sample && changed() && !confirm(ui("Replace this edited sample?","取代編輯過的範例？")))
+            throw Error(ui("Cancelled","已取消"));
+          if(!await load([file])) throw Error(get("status").textContent);
+          return destination();
+        },
+        cancel:()=>reading?.abort()
+      });
     }catch{notice(ui("Could not load the seal editor. Reload and retry.","無法載入製章工具，請重新整理後重試。"),true);}
   }
   get("seal").onclick=()=>createMark();

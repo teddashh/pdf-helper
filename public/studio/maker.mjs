@@ -1,4 +1,4 @@
-import {renderImpression} from "./impression.mjs";
+import {renderImpression,loadFont} from "./impression.mjs";
 import {makeRaster} from "./imprint.mjs";
 
 const pad=n=>String(n).padStart(2,"0");
@@ -30,7 +30,7 @@ function dated(source,label,ratio,color){
   return canvas;
 }
 
-export function openMaker(root,ui,download,target,place,initial=null){
+export function openMaker(root,ui,download,target,place,initial=null,openPdf=null){
   const dialog=document.createElement("dialog");
   dialog.id="maker";
   dialog.setAttribute("aria-labelledby","mk-title");
@@ -70,7 +70,11 @@ export function openMaker(root,ui,download,target,place,initial=null){
         <small>${ui("Only the selected font loads. Your text, strokes and PDF stay in this browser.","僅載入選用的字型。文字、筆跡和 PDF 都留在瀏覽器。")}</small>
       </div>
     </div>
-    <footer><button id="mk-save">${ui("Save transparent PNG","另存透明底 PNG")}</button>
+    <footer>
+      <input type="file" accept="application/pdf,.pdf" id="mk-file" hidden>
+      <button id="mk-open" hidden>${ui("Open my PDF","開啟我的 PDF")}</button>
+      <label hidden id="mk-destination">${ui("Page","頁碼")} <input class="input" type="number" required min="1" id="mk-page"></label>
+      <button id="mk-save">${ui("Save transparent PNG","另存透明底 PNG")}</button>
       <button class="btn" id="mk-place"></button></footer>`;
   root.append(dialog);
   const get=id=>/** @type {HTMLInputElement} */(dialog.querySelector("#mk-"+id));
@@ -80,7 +84,37 @@ export function openMaker(root,ui,download,target,place,initial=null){
   const label=get("status");
   const names={seal:"seal",type:"typed-signature",draw:"signature"};
   const texts={seal:initial?.text||"",type:""};
-  let kind="seal",timer,request,source;
+  let kind="seal",timer,request,source,loading=false,revision=0;
+  const picker=get("file"),page=get("page");
+  const destination=()=>{
+    page.max=String(target.count);
+    page.value=String(target.page);
+    get("destination").hidden=!target.count;
+    get("open").hidden=!openPdf || (target.count>0&&!target.sample);
+    get("place").textContent=target.sample?ui("Try on sample","套用至範例"):ui("Position on PDF","定位用印");
+  };
+  destination();
+  get("open").onclick=()=>picker.click();
+  picker.onchange=async()=>{
+    const file=picker.files[0];
+    picker.value="";
+    if(!file || loading) return;
+    loading=true;
+    get("open").disabled=true;
+    get("place").disabled=true;
+    label.textContent=ui("Opening PDF…","正在開啟 PDF…");
+    try{
+      target=await openPdf.load(file);
+      destination();
+      if(source) show();
+      else label.textContent=ui("PDF ready. Create your mark.","PDF 已載入，請製作印章或簽名。");
+    }catch(error){label.textContent=error.message;}
+    finally{
+      loading=false;
+      get("open").disabled=false;
+      enabled(!get("save").disabled);
+    }
+  };
   const color=()=>kind==="seal"?"#bc2417":"#1c2433";
   const artwork=()=>{
     if(get("at").validity.badInput) throw Error("Invalid date mark / 請確認日期標記");
@@ -89,7 +123,7 @@ export function openMaker(root,ui,download,target,place,initial=null){
   };
   function enabled(value){
     get("save").disabled=!value;
-    get("place").disabled=!value || !target;
+    get("place").disabled=!value || !target.count || loading;
   }
   function show(){
     enabled(false);
@@ -107,7 +141,12 @@ export function openMaker(root,ui,download,target,place,initial=null){
   }
   function update(){
     clearTimeout(timer);
-    request?.abort();
+    const ticket=++revision;
+    const font=get("font").value;
+    if(kind==="draw" || request?.font!==font){
+      request?.controller.abort();
+      request=null;
+    }
     source=null;
     show();
     if(kind==="draw"){
@@ -121,16 +160,28 @@ export function openMaker(root,ui,download,target,place,initial=null){
       return;
     }
     label.textContent=ui("Preparing preview…","正在製作預覽…");
-    request=new AbortController();
-    const {signal}=request;
     timer=setTimeout(async()=>{
+      // Do not restart a large download on each keystroke. Only the latest
+      // revision is allowed to paint after the font becomes available.
+      if(!request){
+        const controller=new AbortController();
+        const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(60000)]);
+        request={font,controller,ready:loadFont(font,signal)};
+      }
+      const current=request;
       try{
-        const image=await renderImpression({kind,text,signal,font:get("font").value,
+        await current.ready;
+        if(ticket!==revision || !dialog.open) return;
+        const image=await renderImpression({kind,text,font,
           shape:get("shape").value,style:get("style").value,order:get("order").value,texture:get("texture").value});
-        if(signal.aborted) return;
+        if(ticket!==revision || !dialog.open) return;
         source=image;
         show();
-      }catch(error){if(!signal.aborted) label.textContent=error.message;}
+      }catch(error){
+        if(request===current) request=null;
+        if(ticket===revision && dialog.open) label.textContent=error.name==="TimeoutError"?
+          ui("Font timed out. Type again to retry.","字型載入逾時，請重新輸入。"):error.message;
+      }
     },210);
   }
   function switchTo(next){
@@ -145,7 +196,12 @@ export function openMaker(root,ui,download,target,place,initial=null){
     get("text").value=texts[kind]||"";
     update();
   }
-  dialog.onclose=()=>{clearTimeout(timer);request?.abort();dialog.remove();};
+  dialog.onclose=()=>{
+    clearTimeout(timer);
+    request?.controller.abort();
+    if(loading) openPdf.cancel();
+    dialog.remove();
+  };
   get("close").onclick=()=>dialog.close();
   get("save").onclick=()=>{
     const name=names[kind]+".png";
@@ -154,17 +210,17 @@ export function openMaker(root,ui,download,target,place,initial=null){
       else label.textContent=ui("PNG export failed.","PNG 匯出失敗。");
     });
   };
-  get("place").textContent=target || ui("Select one page first","請先選取一頁");
   get("place").onclick=()=>{
+    if(!page.reportValidity()) return;
     const raster=makeRaster(artwork());
     dialog.close();
-    place({raster,color:color()});
+    place({raster,color:color()},page.valueAsNumber-1);
   };
   for(const tab of tabs) tab.addEventListener("click",()=>switchTo(tab.getAttribute("value")));
   board.addEventListener("inkchange",update);
   dialog.oninput=event=>{
     const el=/** @type {HTMLElement} */(event.target);
-    if(board.contains(el)) return;
+    if(board.contains(el)||el===picker||el===page) return;
     if(el===get("date")){
       get("date-fields").hidden=get("date").value==="none";
       const at=get("at");

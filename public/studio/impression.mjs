@@ -64,7 +64,7 @@ function coverage(buffer) {
   };
 }
 
-async function loadFont(key, signal) {
+export async function loadFont(key, signal) {
   const file = faces.get(key);
   if (!file) throw Error("Unknown font / 請選擇字型");
   if (loaded.has(key)) return loaded.get(key);

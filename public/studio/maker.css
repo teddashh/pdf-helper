@@ -27,3 +27,6 @@
   #studio #maker button { padding:5px 7px; font-size:13px }
   #maker .mk-fields,#mk-letters,.mk-grid { gap:6px }
 }
+#studio #maker #mk-page { width:5em }
+#maker #mk-destination { margin-right:auto; grid-template-columns:auto auto; align-items:center }
+#maker #mk-open { color:var(--tm-purple-deep); background:var(--tm-bg) }

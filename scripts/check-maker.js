@@ -37,8 +37,18 @@ async function run(){
       if(width===320) await page.click("#lang");
       await page.click("#ps-seal");
       assert.equal(fonts.length,0);
+      // Pause after the first character, then edit again while the font is in flight.
+      /** @type {() => void} */
+      let resume;
+      const gate=new Promise(resolve=>{resume=()=>resolve(true);});
+      await page.route("**/studio/fonts/*",async route=>{await gate;await route.continue();});
+      const fetched=page.waitForRequest("**/studio/fonts/*");
+      await page.fill("#mk-text","春");
+      await fetched;
       await page.fill("#mk-text","🛸");
-      await page.waitForFunction(()=>document.querySelector("#mk-status").textContent.includes("U+1F6F8"));
+      await page.waitForTimeout(320);
+      resume();
+      await page.waitForFunction(()=>globalThis.document.querySelector("#mk-status").textContent.includes("U+1F6F8"));
       assert(await page.isDisabled("#mk-place"));
       await page.fill("#mk-text","陳小明印");
       await page.selectOption("#mk-shape","round");
@@ -56,6 +66,17 @@ im=Image.open(sys.argv[1])
 assert im.mode=='RGBA' and im.width>=1152 and im.height>1152
 assert im.getpixel((0,0))[3]==0 and im.crop((0,1152,im.width,im.height)).getbbox()
 `,image]);
+      await page.setInputFiles("#mk-file",{name:"bad.pdf",mimeType:"application/pdf",buffer:Buffer.from("bad")});
+      await page.waitForSelector("#mk-open:enabled");
+      assert(await page.isEnabled("#mk-save"));
+      assert.equal(await page.inputValue("#mk-text"),"陳小明印");
+      await page.setInputFiles("#mk-file","public/studio/sample.pdf");
+      await page.waitForSelector("#mk-open",{state:"hidden"});
+      assert.equal(await page.getAttribute("#mk-page","max"),"6");
+      await page.fill("#mk-page","7");
+      await page.click("#mk-place");
+      assert(await page.isVisible("#maker"));
+      await page.fill("#mk-page","1");
       await page.click("#mk-place");
       await page.waitForSelector("#ink-draw[data-ready]");
       await page.fill("#ink-width","30");
