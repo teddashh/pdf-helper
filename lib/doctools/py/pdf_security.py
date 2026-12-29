@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 
+import pdf_crop_audit
 import pdf_flatten
 import pdf_hidden_images
 import pymupdf as fitz
@@ -593,7 +594,11 @@ def op_hidden_scan(payload, out_dir):
                     launches.extend([str(page.number + 1), name] for name in actions)
                 elif link.get("kind") == fitz.LINK_LAUNCH:
                     launches.append([str(page.number + 1), link.get("file") or ""])
-            hidden.extend(hidden_text_spans(page))
+            spans = hidden_text_spans(page)
+            if spans and pdf_crop_audit.is_cropped(page):
+                for row in spans:
+                    row[2] = _t("Text omitted on cropped page", "已省略裁切頁面的文字")
+            hidden.extend(spans)
             raw = doc.xref_object(page.xref, compressed=True) or ""
             for marker in ("/3D", "/RichMedia", "/Movie"):
                 if marker in raw:
@@ -606,7 +611,9 @@ def op_hidden_scan(payload, out_dir):
         ]
 
         with open(item["path"], "rb") as original:
-            images = pdf_hidden_images.scan(doc, original.read(), with_thumbs=options.get("thumbnails", False))
+            images, clipped, incomplete = pdf_hidden_images.scan(
+                doc, original.read(), with_thumbs=options.get("thumbnails", False)
+            )
         names = {
             "unused": _t("Unused resource", "未繪製資源"), "orphan": _t("Unreferenced", "未引用"),
             "thumbnail": _t("Embedded thumbnail", "內嵌縮圖"), "outside-page": _t("Outside page", "頁外"),
@@ -629,6 +636,30 @@ def op_hidden_scan(payload, out_dir):
         ]
         page = _t("Page", "頁")
         sections[0]["rows"].append([_t("Hidden images", "未顯示的圖片"), str(len(images))])
+        try:
+            cropped = pdf_crop_audit.scan(doc)
+        except (WorkerError, ValueError, RuntimeError, TypeError, IndexError, OverflowError, OSError):
+            # Keep independent findings, but never report a clean result on partial inspection.
+            cropped = []
+            incomplete = True
+        if cropped:
+            sections[0]["rows"].append([_t("Pages with cropped content", "裁切框外有內容的頁數"), str(len(cropped))])
+            sections.append(_table("Outside the crop box", "裁切框外的內容",
+                                   [page, _t("Characters", "字元"), _t("Images", "圖片"), _t("Drawings", "圖形")],
+                                   [[str(r[k]) for k in ("page", "text", "images", "drawings")] for r in cropped]))
+        if incomplete:
+            sections.append(_note("Incomplete inspection", "檢查未完成",
+                                   "Some crops or clips could not be checked. Split the document or review an image-only copy.",
+                                   "部分裁切範圍無法檢查。請拆分檔案重試，或核對純影像副本。"))
+        if clipped:
+            sections[0]["rows"].append([_t("Clipped images", "局部被裁切的圖片"), str(len(clipped))])
+            sections.append(_table("Clipped images", "局部被裁切的圖片",
+                                   [page, _t("Original pixels", "原圖像素")],
+                                   [[", ".join(map(str, pages[:30])), f"{w}×{h}"] for pages,w,h in clipped[:500]]))
+        if cropped or clipped:
+            sections.append(_note("Before sharing", "分享前請核對",
+                                   "Removing hidden images leaves clipped content intact. Use an image-only copy and review it.",
+                                   "清除未顯示圖片仍會保留被裁切的內容。請輸出純影像副本並逐頁核對。"))
         if images:
             rows = []
             for entry in images[:500]:

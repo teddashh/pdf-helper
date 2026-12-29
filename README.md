@@ -32,6 +32,11 @@ Use the compact catalogue to hide descriptions while keeping warnings visible. T
 | Inspect unused images | `pdf-hidden-scan` with `{"thumbnails":true}` | Previews may contain private material. Removal requires `"removeImages":true` and checks page renders again. Keep the original. |
 | Tile a logo | `pdf-watermark` with one image and PDFs, `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` makes every page a picture, including pages outside the watermark range. Text search, links and form interactivity are lost. |
 
+### Check a cropped or redacted file on main
+
+Run **Hidden content scan** on the installed app before sharing. The report counts characters, images and drawings outside each crop box and lists images whose original pixels extend past a clipping path. Image checks use sampling. Small or low-contrast details can be missed. If inspection is incomplete, split the file and check again.
+
+**Remove hidden images** leaves partially visible pictures intact. To discard the original objects, export an **image-only copy** and check every page. OCR can still read visible content. Editor and batch redactions also clear stale embedded page thumbnails.
 
 ## Page Studio
 

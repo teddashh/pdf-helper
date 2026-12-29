@@ -1,6 +1,6 @@
 # PDF dependencies and references
 
-Reviewed on 2026-12-26. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
+Runtime review on 2026-12-26. PDF privacy follow-up on 2026-12-29. The runtime uses released packages. No repository below is a Git submodule. A reference commit records the comparison point, independently of the installed package version.
 
 ## Runtime
 
@@ -31,7 +31,9 @@ For each upgrade, fetch the pinned npm tarball with `npm pack --ignore-scripts` 
 
 ## Feature comparisons
 
-[jt-doc-tools 1.17.97](https://github.com/jasoncheng7115/jt-doc-tools/tree/cb41f55b310c8a5252dd6bd42972bcec9fcca599) supersedes the earlier 1.17.91 reference. The AGPL-3.0 source of `pdf_hidden_images.py` and `pdf_flatten.py` is adapted in [our workers](lib/doctools/py/). Local changes bound previews, version scanning and rendering, support nonzero PDF generations and verify visible content before returning a cleaned file. The image watermark worker uses owned uploads. The application uses the document registry, existing authentication, worker queue and download permissions. Only those two adapted modules use upstream code. PDF Helper 1.4 removes the companion launcher. The browser uses PDF.js and pdf-lib to render image copies directly from the visible pages. The installed tools reuse the local table model with openpyxl, the presentation worker with python-pptx and document attachment processing with PyMuPDF. No separate server or account is required.
+[JT Doc Tools 1.18.0 changes](https://github.com/jasoncheng7115/jt-doc-tools/compare/cb41f55b310c8a5252dd6bd42972bcec9fcca599...5ab04431876da69fd7740ad415aeaa85f4d31db7) informed the installed hidden-content scan. [Image inspection](lib/doctools/py/pdf_hidden_images.py) adapts the AGPL path tracking to check repeated placements, clipping paths and form boundaries. The [crop inspector](lib/doctools/py/pdf_crop_audit.py) measures page margins on disposable copies. These findings are advisory. Image removal stays limited to fully hidden resources. A visible-only copy uses the [flattening worker](lib/doctools/py/pdf_flatten.py) adapted from 1.17.97. The existing application owns the queue, accounts and files.
+
+[pdfcraft #11418](https://github.com/storytold/pdfcraft/pull/11418) prompted a regression test for stale PDF page thumbnails. Both editing and batch redaction now discard old thumbnail references, including shared references on other pages. Tests reopen the saved document and check both recovered resources and visible artwork. [Stirling-PDF #9209](https://github.com/Stirling-Tools/Stirling-PDF/pull/9209) informed the rotation checks. [BentoPDF #1051](https://github.com/alam00000/bentopdf/pull/1051) was compared with the existing per-page scan repair path.
 
 [jsQR 1.4.0](https://www.npmjs.com/package/jsqr/v/1.4.0) powers the isolated QR worker. The [decoder](public/studio/vendor/jsQR.js) has SHA-256 `bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859` and an [Apache-2.0 license](public/studio/vendor/LICENSE-jsQR).
 
@@ -39,9 +41,9 @@ The following projects provided implementation comparisons. The Studio workflow 
 
 | Project | Default branch commit | Comparison point |
 |---|---|---|
-| [storytold/pdfcraft](https://github.com/storytold/pdfcraft) | `7fa332bdffdd` | Command routing and carrying links and bookmarks across imports |
-| [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | `8e6dbb291d4a` | Grouping PDF operations and showing required capabilities |
-| [alam00000/bentopdf](https://github.com/alam00000/bentopdf) | `6436bf48791f` | Searchable catalogue and local processing |
+| [storytold/pdfcraft](https://github.com/storytold/pdfcraft) | `82d2a9414b99` | Command routing and carrying links and bookmarks across imports |
+| [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | `affceefd8c75` | Grouping PDF operations and showing required capabilities |
+| [alam00000/bentopdf](https://github.com/alam00000/bentopdf) | `e31d002bd77b` | Searchable catalogue and local processing |
 | [pdfarranger/pdfarranger](https://github.com/pdfarranger/pdfarranger) | `086de613894a` | Page order, rotations and splitting spreads |
 | [torakiki/pdfsam](https://github.com/torakiki/pdfsam) | `bb49b8710d16` | Alternating front and back scan stacks |
 | [pdfcpu/pdfcpu](https://github.com/pdfcpu/pdfcpu) | `a21a372de686` | Booklet imposition and sheet layout |
