@@ -13,6 +13,7 @@ import os
 import re
 
 import pymupdf as fitz
+from _marks import date_label, generate, with_date
 from _pdfutil import (
     describe,
     force_suffix,
@@ -165,7 +166,8 @@ def op_stamp(payload, out_dir):
     opacity = _int(options, "opacity", 100, 10, 100)
     rotate = _int(options, "rotate", 0, -180, 180)
 
-    image = _turn(_fade(_prepare(image_item, options), opacity), rotate)
+    label = date_label(options)
+    image = _turn(_fade(with_date(_prepare(image_item, options), label, options), opacity), rotate)
     png = _as_png(image)
     width = width_mm * MM
     height = width * image.height / image.width
@@ -208,6 +210,7 @@ def op_stamp(payload, out_dir):
                         "Result",
                         "結果",
                         [
+                            *([[_t("Date mark", "日期標記"), label]] if label else []),
                             [_t("Pages stamped", "已用印頁數"), str(len(indices))],
                             [_t("Stamp width", "印章寬度"), f"{width_mm} mm"],
                             [
@@ -244,7 +247,8 @@ def op_seam_stamp(payload, out_dir):
     opacity = _int(options, "opacity", 100, 10, 100)
     group_size = _int(options, "groupSize", 0, 0, 200)
 
-    image = _fade(_prepare(image_item, options), opacity)
+    label = date_label(options)
+    image = _fade(with_date(_prepare(image_item, options), label, options), opacity)
     size = size_mm * MM
     # The chop is square on the page whatever the source aspect, because a strip
     # of it has to line up with the strips on the pages either side.
@@ -282,6 +286,7 @@ def op_seam_stamp(payload, out_dir):
                         "Result",
                         "結果",
                         [
+                            *([[_t("Date mark", "日期標記"), label]] if label else []),
                             [_t("Pages sealed", "蓋印頁數"), str(len(indices))],
                             [_t("Seals", "印章枚數"), str(len(groups))],
                             [_t("Pages per seal", "每枚跨頁數"), str(widest)],
@@ -343,6 +348,9 @@ def _seal_group(doc, indices, image, edge, size, height, offset):
 
 
 OPS = {
+    "seal-generate": generate,
+    "sign-type": generate,
+    "sign-draw": generate,
     "stamp": op_stamp,
     "seam-stamp": op_seam_stamp,
 }
