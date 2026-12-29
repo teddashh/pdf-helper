@@ -1,15 +1,22 @@
+import {bitmap,unpackAlpha} from "./imprint.mjs";
+
 // Positions are fractions of the visible crop at the moment of drawing.
 export function validateMarks(marks) {
   if (!Array.isArray(marks) || marks.length > 200) throw new Error("project");
-  let budget=32000;
-  return marks.map(({tool,points,angle,color,size,text})=>{
-    if (!["ink","highlight","box","ellipse","line","text"].includes(tool) ||
+  let budget=32000,pixels=2400000;
+  return marks.map(({tool,points,angle,color,size,text,raster})=>{
+    if (!["imprint","ink","highlight","box","ellipse","line","text"].includes(tool) ||
         !Array.isArray(points) || points.length%2 || points.length<2 ||
         (tool==="text" ? points.length!==2 || typeof text!=="string" || !text.trim() || text.length>250 :
           tool!=="ink" && points.length!==4) ||
         (budget-=points.length)<0 || !points.every(n=>Number.isFinite(n) && n>=0 && n<=1) ||
         ![0,90,180,270].includes(angle) || !Number.isInteger(size) || size<1 || size>10 ||
         typeof color!=="string" || !/^#[0-9a-f]{6}$/i.test(color)) throw new Error("project");
+    if(tool==="imprint"){
+      if(!raster || points[0]>=points[2] || points[1]>=points[3] ||
+          (pixels-=raster.width*raster.height)<0) throw new Error("project");
+      return {tool,points:[...points],angle,color,size,raster:unpackAlpha(raster)};
+    }
     return {tool,points:[...points],angle,color,size,...(tool==="text"?{text}:{})};
   });
 }
@@ -30,6 +37,7 @@ export function paintMarks(canvas, marks, angle) {
     const p=m.points,x=p[0]*w,y=p[1]*h,dx=p[2]*w-x,dy=p[3]*h-y;
     ctx.beginPath();
     switch(m.tool){
+      case "imprint":ctx.drawImage(bitmap(m),x,y,dx,dy);break;
       case "text":
         ctx.font="600 "+(Math.max(w,h)*(.012+.005*m.size))+"px sans-serif";
         ctx.textBaseline="top";
