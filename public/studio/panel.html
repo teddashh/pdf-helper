@@ -119,8 +119,15 @@
     <button id="wf-zip" class="btn" hidden data-zh="打包完成檔案（ZIP）">Download ready PDFs (ZIP)</button>
     <button id="wf-clear" hidden data-zh="清除檔案與結果">Clear files and results</button>
   </section>
-  <section id="wf-config">
+  <section id="wf-location">
+    <fieldset id="wf-execution" hidden aria-describedby="wf-mode">
+      <legend data-zh="執行位置">Run in</legend>
+      <label><input type="radio" name="wf-execution" id="wf-server" autocomplete="off"><span data-zh="此主機">This server</span></label>
+      <label><input type="radio" name="wf-execution" id="wf-browser" autocomplete="off"><span data-zh="僅限瀏覽器">Browser only</span></label>
+    </fieldset>
     <p id="wf-mode"></p>
+  </section>
+  <section id="wf-config">
     <div class="wf-line">
       <label><span data-zh="套用範本">Start from</span>
         <select id="wf-preset" class="input"></select>
