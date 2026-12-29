@@ -22,6 +22,7 @@ from collections import Counter
 import pymupdf as fitz
 from _pdfutil import (
     describe,
+    discard_redacted_thumbnails,
     font_for,
     force_suffix,
     open_pdf,
@@ -311,6 +312,7 @@ def op_apply(payload, out_dir):
                 raise WorkerError(f"there is no page {number} in this document", "bad_item")
             by_page.setdefault(number - 1, []).append(item)
 
+        redacted = set()
         drawn = Counter()
         missed = []
         for count, index in enumerate(sorted(by_page)):
@@ -326,6 +328,7 @@ def op_apply(payload, out_dir):
                 # wipes everything inside its rectangles -- so it has to happen
                 # before anything new is drawn on top.
                 page.apply_redactions()
+                redacted.add(page.xref)
                 drawn["erase"] += len(erased)
 
             for item in group:
@@ -339,6 +342,7 @@ def op_apply(payload, out_dir):
             out_dir,
             force_suffix(options.get("outputName") or f"{_stem(pdf_item.get('name'))}_edited.pdf", "pdf"),
         )
+        discard_redacted_thumbnails(doc, redacted)
         doc.save(path, **SAVE)
     finally:
         doc.close()
