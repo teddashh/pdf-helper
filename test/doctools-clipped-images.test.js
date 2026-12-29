@@ -122,3 +122,23 @@ with pdf.open(sys.argv[1]) as doc:
         assert p.get_pixmap().pixel(int(p.rect.width/2), int(p.rect.height/2))[1]==10
 `,clean.files[0].path]);
 });
+
+test("the installed scan lists cropped characters and paths without copying their text into job history",async()=>{
+  const file={name:"margins.pdf",path:path.join(root,"margins.pdf"),kind:"pdf"};
+  execFileSync(resolvePython(),["-c",`
+import pymupdf as pdf,sys
+with pdf.open() as doc:
+    page=doc.new_page(width=400,height=300)
+    page.insert_text((25,48),"CONFIDENTIAL")
+    page.draw_line((15,60),(300,60))
+    page.insert_text((40,160),"Visible")
+    page.set_cropbox((0,100,400,300))
+    doc.save(sys.argv[1])
+`,file.path]);
+  const inspected=await scan(file);
+  const table=inspected.report.sections.find(s=>s.type==="table" && s.title.en==="Outside the crop box");
+  assert.deepEqual(table?.rows,[["1","12","0","1"]]);
+  assert.doesNotMatch(JSON.stringify(inspected.report),/CONFIDENTIAL/);
+  const share=await scan(file,{shareCopy:true});
+  assert.deepEqual(headings(await scan(share.files[0])),["Summary","Nothing found"]);
+});

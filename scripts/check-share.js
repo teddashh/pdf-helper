@@ -109,6 +109,32 @@ with pdf.open(sys.argv[1], filetype="pdf") as doc:
 `,await download.path()]);
       assert.doesNotMatch(await page.locator("#jobs").innerText(),/private-author|private\.txt|private-layer/);
       console.log("Installed share copy verified with an embedded file and an invisible layer");
+      const cropped = path.join(root,"margins.pdf");
+      execFileSync("python3",["-c",`
+import sys, pymupdf as pdf
+with pdf.open() as doc:
+    p=doc.new_page(width=400,height=300)
+    p.insert_text((20,50),"PRIVATE-MARGIN")
+    p.set_cropbox((0,100,400,300))
+    image=pdf.Pixmap(pdf.csRGB,pdf.IRect(0,0,200,100),False)
+    image.clear_with(240)
+    image.set_rect(pdf.IRect(140,10,165,80),(0,0,255))
+    p.insert_image((300,0,500,100),pixmap=image)
+    doc.save(sys.argv[1])
+`,cropped]);
+      await page.goto("http://127.0.0.1:"+addr.port+"/apps/doctools#pdf-hidden-scan");
+      await page.reload();
+      await page.waitForSelector("#drop");
+      await page.setInputFiles("#picker",cropped);
+      await page.waitForSelector(".dt-file");
+      await page.uncheck("#opt-shareCopy");
+      await page.click("#run");
+      const reports = page.locator("#jobs .dt-report[open]");
+      await reports.getByText("Outside the crop box",{exact:true}).first().waitFor({timeout:15000});
+      await reports.getByText("Clipped images",{exact:true}).first().waitFor({timeout:5000});
+      assert.doesNotMatch(await reports.first().innerText(), /PRIVATE-MARGIN/);
+      assert.equal(await page.evaluate(()=>globalThis.document.documentElement.scrollWidth<=globalThis.innerWidth),true);
+      console.log("Crop and clip counts verified without storing hidden text");
       await page.close();
     }
   } finally {

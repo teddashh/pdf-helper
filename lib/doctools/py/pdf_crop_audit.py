@@ -71,14 +71,19 @@ def _measure(page, crop, probes):
     return len(text), images, drawings, probes
 
 
+def is_cropped(page):
+    media, crop = page.mediabox, page.cropbox
+    return media.width > crop.width or media.height > crop.height
+
+
 def scan(doc):
     """Return only affected pages, with counts and no private text or thumbnails."""
     rows = []
     cropped = probes = 0
     for page in doc:
-        media, crop = page.mediabox, page.cropbox
-        if media.width <= crop.width and media.height <= crop.height:
+        if not is_cropped(page):
             continue
+        media, crop = page.mediabox, page.cropbox
         cropped += 1
         if cropped > MAX_CROPPED_PAGES:
             raise WorkerError("too many cropped pages to inspect, split this PDF", "render_limit")
