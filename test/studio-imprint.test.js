@@ -21,3 +21,11 @@ test("packing preserves transparent pixels, dark ink and antialiasing",async()=>
   unpackAlpha(raster,output, [188,36,23]);
   for(let i=0;i<1500;i++)assert(Math.abs(output[i*4+3]-pixels[i*4+3])<=9);
 });
+
+test("date marks use local time and reject invalid calendar dates",async()=>{
+  const {dateLabel}=await import("../public/studio/maker.mjs");
+  assert.equal(dateLabel("datetime","roc","",new Date(2026,11,29,8,5)),"115/12/29 08:05");
+  assert.equal(dateLabel("date","gregorian","2024-02-29"),"2024-02-29");
+  assert.throws(()=>dateLabel("date","roc","1911-12-31"),/1912/);
+  assert.throws(()=>dateLabel("date","gregorian","2025-02-29"),/Invalid/);
+});

@@ -34,7 +34,7 @@ export function mountCommands(root,ui,selectPage) {
     const n=Number(q);
     if(Number.isInteger(n)&&n>0&&n<=root.querySelectorAll(".sheet").length)
       action(ui("Page ","第 ")+n+ui(""," 頁"),()=>selectPage(n-1));
-    for(const key of ["ink","split","wf-open","audit","add","open","save","turn","copy","preview","undo","redo","all","export","search","send"]){
+    for(const key of ["seal","ink","split","wf-open","audit","add","open","save","turn","copy","preview","undo","redo","all","export","search","send"]){
       const b=/** @type {HTMLButtonElement} */(root.querySelector(key==="wf-open"?"#wf-open":"#ps-"+key));
       if(!b||b.disabled||b.closest("[hidden]")) continue;
       const label=b.querySelector("[data-zh]")||b;
