@@ -22,6 +22,7 @@ const get = id => /** @type {HTMLButtonElement} */ (document.getElementById("ps-
 const ui = (en, zh) => document.documentElement.lang.startsWith("zh") ? zh : en;
 const api = "/api/apps/doctools";
 const icons = {
+  seal:"M5 21h14M4 17h16v-4l-6-2 1-5a3 3 0 0 0-6 0l1 5-6 2z",
   ink:"M4 16 16 4l4 4L8 20H4zM13 7l4 4M12 20h9",
   add:"M12 4v16M4 12h16", check:"M4 12l5 5L20 6", prev:"M20 12H4m7-7-7 7 7 7",
   next:"M4 12h16m-7-7 7 7-7 7", turn:"M19 5v6h-6M19 11a8 8 0 1 0 0 5",
@@ -227,6 +228,7 @@ async function mount() {
     get("export").disabled = busy || !n || (!count && get("scope").value === "selection");
     for (const id of ["reset","all","select","scope","layout","search","audit","find"]) get(id).disabled = busy || !n;
     const title = count === 1 ? plan.pages[s[0]].chapter || "" : "";
+    get("seal").disabled = busy;
     get("ink").disabled = chapter.disabled = get("mark").disabled = busy || count !== 1;
     get("unmark").disabled = chapter.disabled || !title;
     get("index").inert = busy;
@@ -732,15 +734,43 @@ async function mount() {
       }
     }
   }
-  get("ink").onclick = () => {
+  function annotate(imprint=null) {
     const at=plan.selection[0],page=plan.pages[at];
     editPage(root,sources,page,at+1,ui,marks=>{
       if(plan.pages[at]!==page) throw new Error("changed");
       plan.markup(at,marks);
       dirty=true;
       render();
-    }).catch(explain);
-  };
+    },imprint).catch(explain);
+  }
+  get("ink").onclick = () => annotate();
+  async function createMark(initial=null){
+    try{
+      const {openMaker}=await import("./maker.mjs");
+      if(busy || root.querySelector("dialog[open]")) return;
+      const destination=()=>({count:plan.pages.length,page:(plan.selection[0]??0)+1,sample});
+      openMaker(root,ui,download,destination(),(mark,at)=>{
+        if(busy || !plan.pages[at]) return explain(Error("page"));
+        choose(at,false,false);
+        annotate(mark);
+      },initial,{
+        async load(file){
+          if((!sample && plan.pages.length) || /\.pdfstudio$/i.test(file.name))
+            throw Error(ui("Choose a PDF file.","請選擇 PDF 檔案。"));
+          if(sample && changed() && !confirm(ui("Replace this edited sample?","取代編輯過的範例？")))
+            throw Error(ui("Cancelled","已取消"));
+          if(!await load([file])) throw Error(get("status").textContent);
+          return destination();
+        },
+        cancel:()=>reading?.abort()
+      });
+    }catch{notice(ui("Could not load the seal editor. Reload and retry.","無法載入製章工具，請重新整理後重試。"),true);}
+  }
+  get("seal").onclick=()=>createMark();
+  document.getElementById("custom-seal")?.addEventListener("click",()=>createMark({
+    text:"春日平安",font:document.querySelector("select#seal-face option:checked").getAttribute("value"),
+    shape:document.querySelector('input[name="seal-shape"]:checked').getAttribute("value")
+  }));
   get("preview").onclick = () => inspect(plan.selection[0]);
   get("back").onclick = () => inspect(position-1,proofPairs,printSpec);
   get("forward").onclick = () => inspect(position+1,proofPairs,printSpec);

@@ -16,7 +16,7 @@ const html = fs.readFileSync("docs/index.html","utf8") + fs.readFileSync("public
 const labels = [...html.matchAll(/data-zh="([^"]*)">([^<]*)</g)];
 assert.equal(labels.length, html.match(/data-zh=/g).length);
 for (const [, zh, en] of labels) bilingual({ en, zh });
-// Publish the anonymous samples only. The generator and its fonts stay local.
+// Keep the comparison lightweight. The custom editor loads its selected font on demand.
 const seal = tools.find(tool => tool.id === "seal-generate");
 const choices = key => seal.options.find(option => option.key === key).choices.map(choice => choice.value);
 const proofs = choices("font").flatMap(font => choices("shape").flatMap(shape =>
@@ -27,9 +27,11 @@ const files = ["index.html", "site.css", "site.js", ...proofs];
 fs.mkdirSync("_site/seals", { recursive: true });
 for (const file of files) fs.copyFileSync("docs/" + file, "_site/" + file);
 fs.cpSync("public/studio","_site/studio",{recursive:true});
+fs.cpSync("lib/doctools/fonts","_site/studio/fonts",{recursive:true});
+fs.copyFileSync("public/signature-pad.js","_site/signature-pad.js");
 const assets = fs.readdirSync("_site/studio",{recursive:true,encoding:"utf8"})
   .map(file=>"studio/"+file).filter(file => fs.statSync("_site/"+file).isFile());
 fs.copyFileSync("public/teams.css", "_site/teams.css");
 fs.writeFileSync("_site/catalogue.json", JSON.stringify(entries));
-const sizes = [...files, ...assets, "teams.css", "catalogue.json"].map(f => fs.statSync("_site/" + f).size);
+const sizes = [...files, ...assets, "signature-pad.js", "teams.css", "catalogue.json"].map(f => fs.statSync("_site/" + f).size);
 console.log(entries.length, "tools,", labels.length, "translated labels,", sizes.reduce((a, b) => a + b), "bytes");

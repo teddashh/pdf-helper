@@ -1,0 +1,32 @@
+#maker { width:min(810px,96vw); max-width:96vw; max-height:95dvh; padding:0; border:0; border-radius:16px; color:inherit; background:var(--tm-card); box-shadow:0 24px 80px #17192a38 }
+#maker::backdrop { background:#17192aa8 }
+#maker header,#maker footer,.mk-tabs,#maker .form-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+#maker header { padding:16px 22px 10px; font-size:18px; justify-content:space-between }
+#maker #mk-close { font-size:14px }
+.mk-tabs { padding:0 22px 14px; border-bottom:1px solid var(--tm-line) }
+#studio .mk-tabs button[aria-pressed=true],#studio #ps-seal { color:var(--tm-purple-deep); background:var(--tm-bg); font-weight:600 }
+#studio #ps-seal svg { color:#bc2417 }
+.mk-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; padding:20px 22px }
+.mk-fields,#mk-letters,#mk-date-fields,#maker label { display:grid; min-width:0; gap:10px; align-content:start }
+#maker label { gap:4px; font-size:13px; font-weight:500 }
+#studio #maker .input { width:100%; min-width:0; font-size:16px }
+#maker input[type=range] { width:100%; accent-color:var(--accent); min-height:32px }
+.mk-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.mk-result { text-align:center; display:grid; gap:10px; align-content:center; color:var(--tm-muted) }
+#mk-proof { display:grid; place-items:center; height:248px; padding:16px; border:1px solid var(--tm-line); border-radius:10px; background:repeating-conic-gradient(#f4f4f8 0 25%,white 0 50%) 0 0 / 16px 16px }
+#mk-proof canvas { display:block; max-width:100%; max-height:216px }
+#mk-status { overflow-wrap:anywhere }
+#maker signature-pad { min-width:0 }
+#maker signature-pad canvas { display:block; width:100%; background:linear-gradient(transparent 75%,#d2d5e6 75% 76%,transparent 76%); border:1px solid var(--tm-line); border-radius:8px; touch-action:none; cursor:crosshair; margin-bottom:10px }
+#maker footer { padding:12px 22px; justify-content:flex-end; border-top:1px solid var(--tm-line); position:sticky; bottom:0; background:var(--tm-card) }
+@media(max-width:640px) {
+  #maker header,.mk-tabs,.mk-body,#maker footer { padding:8px 12px; gap:4px }
+  .mk-body { grid-template-columns:minmax(0,1fr); gap:12px }
+  #mk-proof { height:152px; padding:6px }
+  #mk-proof canvas { max-height:138px }
+  #studio #maker button { padding:5px 7px; font-size:13px }
+  #maker .mk-fields,#mk-letters,.mk-grid { gap:6px }
+}
+#studio #maker #mk-page { width:5em }
+#maker #mk-destination { margin-right:auto; grid-template-columns:auto auto; align-items:center }
+#maker #mk-open { color:var(--tm-purple-deep); background:var(--tm-bg) }

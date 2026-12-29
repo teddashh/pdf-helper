@@ -5,7 +5,12 @@
 customElements.define("signature-pad", class extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
-    const t = key => window.I18N.t(key);
+    const t = key => window.I18N?.t(key) ?? ({
+      "ink.pad": ["Draw your signature here", "請在此手寫簽名"],
+      "ink.weight": ["Stroke width", "筆觸粗細"],
+      "ink.undo": ["Undo stroke", "復原一筆"],
+      "ink.clear": ["Start over", "清除重寫"],
+    })[key][document.documentElement.lang.startsWith("zh") ? 1 : 0];
     this.innerHTML = `
       <canvas width="1500" height="540"></canvas>
       <div class="form-row">
@@ -43,7 +48,9 @@ customElements.define("signature-pad", class extends HTMLElement {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       for (const stroke of strokes) draw(stroke);
       update();
+      thisPad.dispatchEvent(new Event("inkchange"));
     }
+    const thisPad = this;
     undo.onclick = () => { strokes.pop(); repaint(); };
     clear.onclick = () => { strokes.length = 0; repaint(); };
     function point(e) {
@@ -69,7 +76,10 @@ customElements.define("signature-pad", class extends HTMLElement {
       draw(stroke, from);
     };
     canvas.onlostpointercapture = canvas.onpointercancel = canvas.onpointerup = e => {
-      if (active?.id === e.pointerId) active = null;
+      if (active?.id === e.pointerId) {
+        active = null;
+        this.dispatchEvent(new Event("inkchange"));
+      }
     };
   }
 });

@@ -189,11 +189,18 @@ async function compare(before,after,signal,ui,details) {
 export function mountWorkflow({ui,server,compose,append,download,canCompose,description}) {
   const dialog = /** @type {HTMLDialogElement} */(document.getElementById("wf-dialog"));
   const preset = /** @type {HTMLSelectElement} */(document.getElementById("wf-preset"));
-  const catalogue = server || browserCatalogue;
-  const run = server ? runPipeline : runBrowserPipeline;
+  const execution = /** @type {HTMLFieldSetElement} */(document.getElementById("wf-execution"));
+  execution.hidden = !server;
+  const preference = "pdf-studio.browserOnly";
+  let catalogue = server || browserCatalogue;
+  try {
+    if (server && sessionStorage.getItem(preference)==="1") catalogue = browserCatalogue;
+  } catch { /* Storage is optional. The choice still lasts until the page closes. */ }
+  const local = ()=>catalogue===browserCatalogue;
   const spec = id=>catalogue.tools.find(tool=>tool.id===id);
-  const available = pipelineTools.filter(id=>spec(id)?.ready && spec(id).accepts.includes("pdf") &&
+  const tools = ()=>pipelineTools.filter(id=>spec(id)?.ready && spec(id).accepts.includes("pdf") &&
     !spec(id).limits?.some(limit=>limit.level==="blocked"));
+  let available = tools();
   const label = item=>ui(item.en,item.zh);
   const presets = [
     ["privacy","Redact & check","去識別化與送檢",["deident","submission-check"]],
@@ -202,14 +209,16 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     ["share","Number & compress","編頁並壓縮",["pdf-pageno","pdf-compress"]],
     ["fold","Rotate & bind","旋轉後裝訂",["pdf-rotate","pdf-booklet"]],
     ["handout","Handouts","列印講義",["pdf-nup"]],
-  ].filter(item=>/** @type {string[]} */(item[3]).every(id=>available.includes(id)));
+  ];
+  const supported = ()=>presets.filter(item=>/** @type {string[]} */(item[3]).every(id=>available.includes(id)));
   const make = tool=>({tool,options:tool==="deident" ? {clearProperties:true,style:"remove"} : {}});
   const notices = new WeakMap();
-  const needsReview = file=>notices.get(file)?.some(warning);
+  const needsReview = file=>notices.get(file)?.reports.some(warning);
   const reviewMessage = ui("Review required. Check the reports before sharing.","請先複核報告，再分享檔案。");
-  const initial = server ? "share" : "fold";
-  const recipe = id=>/** @type {string[]} */(presets.find(row=>row[0]===id)?.[3] ?? [available[0]]).map(make);
-  let steps = recipe(initial);
+  const recipe = id=>/** @type {string[]} */(supported().find(row=>row[0]===id)?.[3] ?? [available[0]]).map(make);
+  const initial = ()=>recipe(local() ? "fold" : "share");
+  const drafts = new Map();
+  let steps = initial();
   let running;
   let batch = [];
   let batchPlan;
@@ -221,7 +230,8 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
   }
   function explain(e) {
     const cause = e.name==="AbortError" ? ui("Cancelled","已取消") :
-      e.name==="TimeoutError" ? ui("Timed out. Check recent jobs before retrying.","已逾時，重試前請檢查作業紀錄。") :
+      e.name==="TimeoutError" ? (local() ? ui("Timed out. Try a smaller PDF.","已逾時，請嘗試較小的 PDF。") :
+        ui("Timed out. Check recent jobs before retrying.","已逾時，重試前請檢查作業紀錄。")) :
       ({
         terminal:ui("Place the pre-submission check last","送件前檢核必須是最後一步"),
         option:ui("Check this setting","請檢查設定"),unavailable:ui("Unavailable step","步驟無法在此執行"),
@@ -269,6 +279,42 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     get("add").disabled = steps.length>=8;
     preset.value = "";
   }
+  function showPlan() {
+    input("browser").checked = local();
+    input("server").checked = !local();
+    preset.replaceChildren(new Option(ui("Choose a preset…","選擇範本…"),""));
+    preset.options[0].disabled = true;
+    for (const [id,en,zh] of supported()) preset.add(new Option(ui(en,zh),String(id)));
+    refresh();
+    render();
+  }
+
+  // Keep edits separate. An 8-up server plan, for example, has no browser equivalent.
+  function switchTo(target) {
+    if (target===catalogue || running || batchPlan) return;
+    drafts.set(catalogue,steps);
+    catalogue = target;
+    available = tools();
+    if (drafts.has(target)) steps = drafts.get(target);
+    else {
+      try { steps = validatePipeline(steps,target); }
+      catch (e) {
+        if (!e.code) throw e;
+        steps = initial();
+      }
+    }
+    try {
+      if (local()) sessionStorage.setItem(preference,"1");
+      else sessionStorage.removeItem(preference);
+    } catch { /* The in-memory runner remains authoritative. */ }
+  }
+  execution.onchange = ()=>{
+    if (!server || execution.disabled) return;
+    switchTo(input("browser").checked ? browserCatalogue : server);
+    showPlan();
+    status(ui("Review the steps for this mode. Switch back to resume the other settings.",
+      "請確認此模式的步驟。切回原模式即可繼續使用原設定。"));
+  };
   preset.onchange = ()=>{ steps = recipe(preset.value); render(); };
   get("add").onclick = ()=>{
     steps.push(make(available[0]));
@@ -278,8 +324,10 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
   get("save").onclick = ()=>{
     try {
       const plan = validatePipeline(steps,catalogue);
-      download(new Blob([JSON.stringify({version:1,steps:plan},null,2)],{type:"application/json"}),"pdf-workflow.json");
-      status(ui("Settings include any watermark and footer text.","設定檔包含浮水印及頁尾文字。"));
+      const data = {version:1,steps:plan,browserOnly:local() || undefined};
+      download(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),"pdf-workflow.json");
+      status(local() ? ui("Browser-only settings saved.","已儲存僅限瀏覽器的設定。") :
+        ui("Settings include any watermark and footer text.","設定檔包含浮水印及頁尾文字。"));
     } catch(e) { status(explain(e),true); }
   };
   get("import").onclick = ()=>input("settings").click();
@@ -287,16 +335,25 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
     const file = input("settings").files[0];
     if (!file) return;
     input("settings").value = "";
-    get("config").inert = true;
+    if (running || batchPlan || get("config").inert) return;
+    execution.disabled = get("config").inert = true;
     try {
       if (file.size>65536) throw new Error("plan");
       const data = JSON.parse(await file.text());
-      if (data?.version!==1) throw new Error("plan");
-      steps = validatePipeline(data.steps,catalogue);
-      render();
+      if (data?.version!==1 || (data.browserOnly!==undefined && typeof data.browserOnly!=="boolean")) throw new Error("plan");
+      // A settings file can tighten privacy, never authorize an upload.
+      const target = data.browserOnly ? browserCatalogue : catalogue;
+      const imported = validatePipeline(data.steps,target);
+      switchTo(target);
+      steps = imported;
+      showPlan();
       status(ui("Settings loaded. Review before running.","已讀取設定，執行前請確認。"));
-    } catch(e) { status(explain(e.code ? e : new Error("plan")),true); }
-    finally { get("config").inert = false; }
+    } catch(e) {
+      const note = local() && (e.code==="unavailable" || e.code==="option") ?
+        ui(" · Not supported in this browser. Settings unchanged."," · 瀏覽器不支援此設定，保留原步驟。") : "";
+      status(explain(e.code ? e : new Error("plan"))+note,true);
+    }
+    finally { execution.disabled = get("config").inert = false; }
   };
   function showResult(file,name,entry=null) {
     const row = create("div");
@@ -312,7 +369,11 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
       dialog.close();
       await append(new File([file],name,{type:"application/pdf"}));
     };
-    row.append(create("strong",name+" · "+Math.ceil(file.size/1024)+" KiB"),save,add);
+    const {reports,browserOnly} = notices.get(file);
+    row.append(create("strong",name+" · "+Math.ceil(file.size/1024)+" KiB"));
+    // A previously downloaded result can outlive a change of runner.
+    if (server) row.append(create("small",browserOnly ? ui("Browser only","僅限瀏覽器") : ui("This server","此主機")));
+    row.append(save,add);
     if (entry) {
       const remove = document.createElement("button");
       remove.textContent = ui("Release","釋放");
@@ -325,7 +386,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
       row.append(remove);
     }
     get("results").append(row);
-    for (const details of notices.get(file) ?? []) get("results").append(quality(details,ui));
+    for (const details of reports) get("results").append(quality(details,ui));
   }
   function pending(entry) {
     const row = create("div");
@@ -357,9 +418,11 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
   }
   function refresh() {
     const from = batch.length ? ui("Separate files, original pages","各檔獨立處理，使用原頁面") : description();
-    get("mode").textContent = from+" · "+(server ?
-      ui("Run sends the PDF to this server. Intermediate results appear in job history.","執行時會將 PDF 送至此主機，中間結果會留在作業紀錄。") :
-      ui("Processed in this browser. Printing removes annotations and links.","完全在瀏覽器內處理。列印排版會移除註解與連結。"));
+    get("mode").textContent = from+" · "+(local() ?
+      ui("Processed in this browser. No uploads or server jobs. Printing removes annotations and links.",
+        "完全在瀏覽器內處理，不上傳或建立主機作業。列印排版會移除註解與連結。") :
+      ui("Run sends the PDF to this server. Intermediate results appear in job history.","執行時會將 PDF 送至此主機，中間結果會留在作業紀錄。"));
+    execution.disabled = !!running || !!batchPlan || get("config").inert;
     get("results").replaceChildren();
     if (current) showResult(current,"studio-result.pdf");
     const done = batch.filter(entry=>entry.output).length;
@@ -399,6 +462,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
   async function execute(file,plan,signal,prefix="") {
     let before = file;
     const reports = [];
+    const run = local() ? runBrowserPipeline : runPipeline;
     const output = await run(file,plan,{catalogue,signal,
       onReport:details=>{ if (hasReport(details)) reports.push(details); },
       onProgress:({index,total,status:phase,tool,percent})=>{
@@ -414,10 +478,11 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
         return accepted;
       } : undefined,
     });
-    notices.set(output,reports);
+    notices.set(output,{reports,browserOnly:local()});
     return output;
   }
   function lock(active) {
+    execution.disabled = active || !!batchPlan;
     get("source").hidden = active;
     get("retry").hidden = get("run").hidden = get("config").hidden = active;
     get("results").inert = active;
@@ -491,11 +556,7 @@ export function mountWorkflow({ui,server,compose,append,download,canCompose,desc
   dialog.oncancel = event=>{ if (running) { event.preventDefault(); running.abort(); } };
   get("close").onclick = ()=>dialog.close();
   get("open").onclick = ()=>{
-    preset.replaceChildren(new Option(ui("Choose a preset…","選擇範本…"),""));
-    preset.options[0].disabled = true;
-    for (const [id,en,zh] of presets) preset.add(new Option(ui(en,zh),String(id)));
-    refresh();
-    render();
+    showPlan();
     status("");
     dialog.showModal();
     dialog.scrollTop = 0;

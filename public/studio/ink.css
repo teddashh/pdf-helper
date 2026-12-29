@@ -20,3 +20,5 @@
   #ink-layer { max-width:112px }
   #ink-size { width:60px }
 }
+#ink-width { width:100px; accent-color:var(--accent) }
+#ink-percent { min-width:4ch; font-variant-numeric:tabular-nums }

@@ -11,7 +11,13 @@
 #wf-dialog header { top:0; border-bottom:1px solid var(--tm-line) }
 #wf-dialog footer { bottom:0; border-top:1px solid var(--tm-line) }
 #wf-dialog h2 { font-size:20px; line-height:1.2; margin:0; flex:1 }
-#wf-dialog #wf-mode { margin-bottom:10px }
+#wf-dialog #wf-location { background:var(--board); color:var(--tm-purple-deep) }
+#wf-dialog #wf-execution legend { font-weight:600; float:left; margin:0; align-self:center }
+#wf-dialog #wf-execution label { background:var(--tm-card); border:1px solid var(--tm-line); padding:6px 12px; border-radius:18px; cursor:pointer }
+#wf-dialog #wf-execution label:has(:checked) { border-color:var(--tm-purple); font-weight:600 }
+#wf-dialog #wf-execution input { accent-color:var(--tm-purple); margin:0 }
+#wf-dialog #wf-mode { margin:0; font-size:13px }
+#wf-dialog #wf-execution:not([hidden]) + #wf-mode { margin-top:8px }
 #wf-dialog label { margin:0; display:flex; gap:6px; font-size:13px; align-items:center; max-width:100% }
 #wf-dialog #wf-preset { flex:1; min-width:0 }
 #wf-dialog #wf-steps { padding:0; margin:14px 0; list-style:none; counter-reset:step }

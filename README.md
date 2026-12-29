@@ -16,6 +16,16 @@ For an **Image-only copy**, choose a range, rotate or annotate the pages, then p
 
 ### Make a seal or signature
 
+**In the browser** open the [seal comparison](https://teddashh.github.io/pdf-helper/#seals) and choose **Use this style**, or choose **Seal & signature** in Studio.
+
+1. Enter 1–4 characters. Pick the shape, carving, reading order and ink. Alternatively, choose **Typed signature** for a font rendering or **Handwritten** to draw, adjust stroke width and undo.
+2. The optional **Date mark** supports Gregorian and ROC dates, a 24-hour clock and size adjustment. Leave the value blank to use local time when downloading or placing the mark.
+3. Save a transparent PNG, or select **Open my PDF** or use the current document. Choose a page and click **Position on PDF**. Drag the layer, adjust its width, apply and download. Save a project to keep layers editable.
+
+Your PDF, text and strokes stay in this browser. The first use of a typeface fetches its font from the same site. Missing characters are listed with their Unicode values. Drawing requires no font. Keep the full-resolution PNG for reuse. Projects store a bounded monochrome mask. Projects and enabled local drafts include the original documents and artwork, so keep them private.
+
+**Measurement**　In nine alternating warm Chromium pairs rendering 春日平安, reusing the ink texture reduced median rendering from 76 to 30 ms, excluding font downloads. Five pairs of PNG files matched byte for byte. Typing four characters separately on a simulated slow connection requested the same font once, down from four requests.
+
 Choose an installed tool below. Download the transparent PNG or click once to carry it into **Stamp & signature** (`pdf-stamp`) or **Straddle seal** (`pdf-seam-stamp`), then add the PDF. Use only authorized artwork and keep reusable images private.
 
 | Tool | What to do |
@@ -77,7 +87,7 @@ Studio accepts up to 12 PDFs, 60 MiB and 500 pages, counting sources kept for un
 Open **Workflows**. The six-page sample is ready to use. Choose **Rotate & bind**, then **Run workflow**. Compare the same position before and after each step. The booklet has four sides, including two blank slots. Approve it and download the result, or **Append to Studio** and use Undo to remove the addition. Changing the source or starting another run clears the last single-document result.
 
 - **Current document** uses the active page range and layout. Keep **Original size** if you will impose sheets in the workflow. **Choose a batch of separate PDFs** instead starts from each file independently, with up to 12 inputs totalling 60 MiB. Completed outputs share a separate 60 MiB limit. Download ready PDFs together as a ZIP and release finished files to reclaim space. Replace a failed file and choose **Retry unfinished**. A cancelled run keeps completed batch results.
-- **Static edition** runs rotation, booklets and 2/4/6/9-up handouts inside your browser. **Installed edition** sends inputs to your own server when you run the workflow. It adds OCR, paper sizing, page numbers, borders, text watermarks and compression. Start with **Searchable scans** and select the installed OCR languages. Turn off step approval to avoid downloading intermediate PDFs. The server retains intermediate results in job history. If a submission is unconfirmed, check **My jobs** before retrying.
+- **Static edition** runs rotation, booklets and 2/4/6/9-up handouts inside your browser. **Installed edition** also offers **Browser only** for the same steps, comparisons and batch ZIPs without server jobs. The tab remembers your choice. Importing a browser-only recipe selects that mode. No recipe can authorize switching to the server. Clear an active batch before switching modes. The default **This server** sends inputs to your own server at run time and adds OCR, paper sizing, page numbers, borders, text watermarks and compression. Start with **Searchable scans** and select the installed OCR languages. Turn off step approval to avoid downloading intermediate PDFs. The server retains intermediate results in job history. If a submission is unconfirmed, check **My jobs** before retrying.
 - **Save settings** downloads up to eight ordered steps as JSON. Import validates the entire plan before replacing it. Settings contain no PDF bytes but can include watermark or footer text. The following file runs on both editions.
 
 ```json
@@ -209,6 +219,8 @@ npm run lint
 npm test
 npm run smoke
 node scripts/check-marks.js
+node scripts/check-impression.js
+node scripts/check-maker.js
 node scripts/check-batch.js
 node scripts/browser-doc-ask.js
 node scripts/check-chain.js
@@ -233,7 +245,7 @@ npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.5.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
+Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.6.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
 
 The two-part scan and print check exercised all nine operations with two uploads, seven server-side handoffs and nine approvals. Downloads matched approved previews byte for byte. Twelve concurrent submissions covered cancellation, a process restart and exact retrieval of a completed PDF.
 
@@ -266,6 +278,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## License and source
 
-The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.5.0 source](https://github.com/teddashh/pdf-helper/tree/v1.5.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.6.0 source](https://github.com/teddashh/pdf-helper/tree/v1.6.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
 
 Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md) and the license files distributed with each resource. The license above does not apply to documents you process.

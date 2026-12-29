@@ -54,6 +54,8 @@ jobs:
       - run: node scripts/check-recovery.js
       - run: node scripts/check-restart.js
       - run: node scripts/check-marks.js
+      - run: node scripts/check-impression.js
+      - run: node scripts/check-maker.js
       - run: node scripts/check-batch.js
       - run: node scripts/browser-doc-ask.js
       - run: node scripts/check-pdfa.js

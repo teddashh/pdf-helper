@@ -6,7 +6,7 @@ const tools={
   box:["Rectangle","方框"],ellipse:["Ellipse","橢圓"],line:["Line","直線"],move:["Move layer","移動圖層"]
 };
 
-export async function editPage(root,sources,page,number,ui,apply) {
+export async function editPage(root,sources,page,number,ui,apply,imprint=null) {
   const dialog=document.createElement("dialog");
   const controller=new AbortController();
   const {signal}=controller;
@@ -22,6 +22,7 @@ export async function editPage(root,sources,page,number,ui,apply) {
       <label>${ui("Size","大小")} <input type="range" min="1" max="10" value="3" id="ink-size"></label>
       <input id="ink-text" class="input" hidden maxlength="250" placeholder="${ui("Type here, then tap the page","輸入文字，再點一下頁面")}" aria-label="${ui("Insert text","插入文字")}">
       <select id="ink-layer" class="input" aria-label="${ui("Layer","圖層")}"></select>
+      <label id="ink-scale" hidden>${ui("Width","寬度")} <input type="range" min="4" max="90" id="ink-width"><output id="ink-percent"></output></label>
       <button id="ink-remove">${ui("Delete","刪除")}</button>
       <button id="ink-back">${ui("Undo","復原")}</button>
       <button id="ink-next">${ui("Redo","重做")}</button>
@@ -73,11 +74,44 @@ export async function editPage(root,sources,page,number,ui,apply) {
     canvas.getContext("2d").clearRect(0,0,canvas.width,canvas.height);
     paintMarks(canvas,marks,page.angle);
   };
+  function selection(){
+    const m=current()[layer.selectedIndex];
+    const ink=m?.tool==="imprint";
+    get("scale").hidden=!ink;
+    if(ink){
+      const width=Math.round(100*(m.points[2]-m.points[0]));
+      input("width").value=String(width);
+      get("percent").textContent=width+"%";
+    }
+    if(tool==="move") footer.textContent=ui("Drag anywhere to move the selected layer.","在頁面任意位置拖曳即可移動選取的圖層。");
+  }
+  layer.onchange=()=>{selection();if(current()[layer.selectedIndex]?.tool==="imprint") choose("move");};
+  function scaled(m,width){
+    const [x,y,x2,y2]=m.points;
+    const ratio=m.raster.height/m.raster.width*((page.angle-m.angle)%180?canvas.height/canvas.width:canvas.width/canvas.height);
+    const w=Math.min(width,.96/ratio),h=w*ratio;
+    const left=Math.max(0,Math.min(1-w,(x+x2-w)/2));
+    const top=Math.max(0,Math.min(1-h,(y+y2-h)/2));
+    return {...m,points:[left,top,left+w,top+h]};
+  }
+  input("width").oninput=()=>{
+    const i=layer.selectedIndex,marks=current().slice();
+    marks[i]=scaled(marks[i],+input("width").value/100);
+    get("percent").textContent=Math.round(100*(marks[i].points[2]-marks[i].points[0]))+"%";
+    draw(marks);
+  };
+  input("width").onchange=()=>{
+    const i=layer.selectedIndex,marks=current().slice();
+    marks[i]=scaled(marks[i],+input("width").value/100);
+    commit(marks);
+    layer.selectedIndex=i;
+    selection();
+  };
   function refresh(){
     active=null;
     const marks=current();
     draw(marks);
-    layer.replaceChildren(...marks.map((m,i)=>new Option((i+1)+" · "+(m.text||ui(...tools[m.tool])).slice(0,24),String(i))));
+    layer.replaceChildren(...marks.map((m,i)=>new Option((i+1)+" · "+(m.text||(m.tool==="imprint"?ui("Seal / signature","印章或簽名"):ui(...tools[m.tool]))).slice(0,24),String(i))));
     if(!marks.length) layer.add(new Option(ui("No layers","尚無圖層")));
     layer.selectedIndex=Math.max(0,marks.length-1);
     layer.disabled=get("remove").disabled=!marks.length;
@@ -85,6 +119,7 @@ export async function editPage(root,sources,page,number,ui,apply) {
     get("next").disabled=index===history.length-1;
     get("apply").disabled=false;
     footer.textContent=ui("Visual marks only. Save a project to edit later. Use Redact for private data.","僅供視覺標註。儲存專案即可再編輯。移除敏感資訊請用永久遮蔽。");
+    selection();
   }
   function commit(marks){
     try { validateMarks(marks); }
@@ -117,6 +152,12 @@ export async function editPage(root,sources,page,number,ui,apply) {
   }
   choose("ink");
   refresh();
+  if(imprint){
+    const mark=scaled({...imprint,tool:"imprint",angle:page.angle,size:1,points:[.5,.5,.5,.5]},
+      imprint.raster.width>imprint.raster.height*1.4?.34:.21);
+    choose("move");
+    commit([...current(),mark]);
+  }
   get("remove").onclick=()=>commit(current().filter((_,i)=>i!==layer.selectedIndex));
   get("back").onclick=()=>{index--;refresh();};
   get("next").onclick=()=>{index++;refresh();};
@@ -155,7 +196,7 @@ export async function editPage(root,sources,page,number,ui,apply) {
       for(let a=(page.angle-old.angle+360)%360;a>0;a-=90) [dx,dy]=[dy,-dx];
       const shift=[dx,dy];
       old.points.forEach((n,i)=>{shift[i%2]=Math.max(-n,Math.min(1-n,shift[i%2]));});
-      marks[pos]={...old,points:old.points.map((n,i)=>clamp(n+shift[i%2]))};
+      marks[pos]={...old,points:old.points.map((n,i)=>Math.min(1,Math.max(0,n+shift[i%2])))};
     }else if(tool==="ink"){
       const path=marks[pos].points;
       if(path.length<16000) path.push(x,y);
@@ -168,6 +209,7 @@ export async function editPage(root,sources,page,number,ui,apply) {
     const {marks,pos}=active;
     commit(marks);
     if(pos<current().length) layer.selectedIndex=pos;
+    selection();
   };
   canvas.onlostpointercapture=()=>{if(active)refresh();};
   canvas.dataset.ready="true";

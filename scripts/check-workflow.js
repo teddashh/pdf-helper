@@ -36,6 +36,8 @@ async function checkWorkflow() {
       assert.equal(await page.locator("#wf-dialog").evaluate(el=>el.scrollWidth<=el.clientWidth),true);
     };
     await fit();
+    assert.equal(await page.locator("#wf-execution").isVisible(),!site);
+    if (!site) assert(await page.isChecked("#wf-server"));
     await page.selectOption("#wf-preset","fold");
     const settings = await download("#wf-save");
     const {steps} = JSON.parse(settings.toString());
@@ -118,6 +120,71 @@ async function checkWorkflow() {
     assert.equal(await page.locator(".wf-download").count(),0);
     await fit();
     assert.deepEqual(errors,[]);
+    if (!site) {
+      const before = writes.slice();
+      // The installed server offers 8-up. Never downgrade it to 4-up when changing runners.
+      await page.locator("#wf-steps .wf-fields select").first().selectOption("8");
+      await page.check("#wf-browser");
+      await fit();
+      assert.match(await page.textContent("#wf-mode"),/瀏覽器/);
+      assert.equal(await page.locator(".wf-tool").first().locator("option").count(),3);
+      assert.equal(await page.locator("#wf-preset option[value=scan]").count(),0);
+      await page.check("#wf-server");
+      assert.equal(await page.locator("#wf-steps .wf-fields select").first().inputValue(),"8");
+      await page.check("#wf-browser");
+      for (const step of [{tool:"pdf-ocr"},{tool:"pdf-nup",options:{perSheet:8}}]) {
+        await page.evaluate(()=>{ globalThis.document.getElementById("wf-status").textContent=""; });
+        await upload(Buffer.from(JSON.stringify({version:1,steps:[step],browserOnly:false})));
+        await page.waitForSelector("#wf-status.error:not(:empty)");
+        assert.match(await page.textContent("#wf-status"),/瀏覽器/);
+        assert(await page.isChecked("#wf-browser"));
+      }
+      await upload(settings);
+      await page.waitForSelector("#wf-steps li:nth-child(2)");
+      const localSettings = await download("#wf-save");
+      assert.equal(JSON.parse(localSettings.toString()).browserOnly,true);
+      await page.check("#wf-server");
+      await upload(localSettings);
+      await page.waitForSelector("#wf-browser:checked");
+      await page.check("#wf-review");
+      await click("run");
+      await page.waitForSelector("#wf-approve:enabled");
+      assert(await page.isDisabled("#wf-server"));
+      await click("cancel");
+      await page.waitForSelector("#wf-run:enabled");
+      assert.equal(await page.locator(".wf-download").count(),0);
+      await click("run");
+      for (let index=0;index<2;index++) {
+        await page.waitForSelector("#wf-approve:enabled");
+        await click("approve");
+      }
+      assert.equal((await PDFDocument.load(await download(".wf-download"))).getPageCount(),4);
+      await page.check("#wf-server");
+      assert.match(await page.textContent("#wf-results small"),/僅限瀏覽器/);
+      await page.check("#wf-browser");
+      await page.setInputFiles("#wf-batch",[good,{...good,buffer:Buffer.from("invalid")}]);
+      await page.uncheck("#wf-review");
+      await page.selectOption("#wf-preset","handout");
+      await click("run");
+      await page.waitForSelector("#wf-retry:visible");
+      await click("close");
+      await click("open");
+      assert(await page.isDisabled("#wf-server"));
+      await page.setInputFiles(".wf-replace",good);
+      await click("retry");
+      await page.waitForSelector(":nth-match(.wf-download, 2)");
+      const localZip = await download("#wf-zip");
+      assert.equal(localZip.readUInt16LE(localZip.length-12),2);
+      await click("clear");
+      assert(await page.isEnabled("#wf-server"));
+      await click("close");
+      await page.reload();
+      await click("open");
+      assert(await page.isChecked("#wf-browser"));
+      await fit();
+      assert.deepEqual(writes,before,"browser-only workflows must not send any PDF data or create jobs");
+      assert.deepEqual(errors,[]);
+    }
     console.log("Portable settings, cancellation, visual review, output PDF, reversible append and responsive UI passed");
   } finally {
     await browser.close();
