@@ -19,6 +19,7 @@ from collections import Counter
 import pymupdf as fitz
 from _pdfutil import (
     describe,
+    discard_redacted_thumbnails,
     font_for,
     force_suffix,
     open_pdf,
@@ -473,6 +474,7 @@ def _redact(item, out_dir, options, rules, style, counts, audit, locations, pres
         indices = parse_pages(options.get("pages"), doc.page_count)
         audit["checked"] += len(indices)
         audit["outside"] += len(doc) - len(indices)
+        redacted = set()
         for count, index in enumerate(indices):
             progress(int((position - 1 + count / len(indices)) / of * 90), f"page {index + 1}")
             page = doc[index]
@@ -511,6 +513,7 @@ def _redact(item, out_dir, options, rules, style, counts, audit, locations, pres
                     marks.append((boxes[0], replacement, _room(page, boxes[0], words)))
             if not preview and seen:
                 page.apply_redactions()
+                redacted.add(page.xref)
                 for box, replacement, room in marks:
                     _draw(page, box, replacement, room, black)
         if preview:
@@ -520,6 +523,7 @@ def _redact(item, out_dir, options, rules, style, counts, audit, locations, pres
         if options.get("clearProperties"):
             doc.set_metadata({})
             doc.del_xml_metadata()
+        discard_redacted_thumbnails(doc, redacted)
         doc.save(path, **SAVE)
     with open_pdf(path) as result:
         for index in indices:

@@ -12,6 +12,7 @@ __all__ = [
     "BOLD",
     "body_size",
     "describe",
+    "discard_redacted_thumbnails",
     "font_for",
     "force_suffix",
     "heading_level",
@@ -61,6 +62,29 @@ def open_pdf(path, password=None):
         doc.close()
         raise WorkerError("this PDF has no pages", "empty_pdf")
     return doc
+
+
+def discard_redacted_thumbnails(doc, redacted):
+    """Drop pre-redaction previews, including the same preview cached on another page."""
+    stale = set()
+    for page_ref in redacted:
+        kind, value = doc.xref_get_key(page_ref, "Thumb")
+        if kind == "null":
+            continue
+        if kind == "xref":
+            stale.add(value)
+        doc.xref_set_key(page_ref, "Thumb", "null")
+    if not stale:
+        return
+
+    # Remove only thumbnail pointers. A referenced image may still be part of
+    # visible artwork. The full save discards streams that became unreachable.
+    for index in range(doc.page_count):
+        page_ref = doc.page_xref(index)
+        if page_ref not in redacted:
+            kind, value = doc.xref_get_key(page_ref, "Thumb")
+            if kind == "xref" and value in stale:
+                doc.xref_set_key(page_ref, "Thumb", "null")
 
 
 def render_page(page, *, dpi, **kwargs):
