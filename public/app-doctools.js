@@ -362,6 +362,13 @@
     if (current.id === "doc-ask" || current.id === "translate-doc") {
       $("tool-desc").append(" ", t("suite.description"));
     }
+    if (current.id === "pdf-to-pdfa" || current.id === "submission-check") {
+      const checkFirst = current.id === "pdf-to-pdfa";
+      const link = document.createElement("a");
+      link.href = checkFirst ? "#submission-check" : "#pdf-to-pdfa";
+      link.textContent = t(checkFirst ? "dt.checkFirst" : "dt.archive");
+      $("tool-desc").append(" ", link);
+    }
     if (custom) return;
     // Anything the server cannot do goes above the drop zone; when nothing here
     // would work, there is no point offering the file picker or the button.

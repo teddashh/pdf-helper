@@ -57,6 +57,7 @@
       { to: "pptx", tool: "pdf-to-doc", set: { target: "pptx" } },
       { to: "md", tool: "pdf-to-doc", set: { target: "md" } },
       { to: "xlsx", tool: "pdf-to-doc", set: { target: "xlsx" } },
+      { to: "pdfa", tool: "pdf-to-pdfa", set: {} },
       { to: "png", tool: "pdf-to-image", set: { format: "png" } },
       { to: "jpg", tool: "pdf-to-image", set: { format: "jpg" } },
     ],
@@ -208,6 +209,11 @@
   }
 
   function renderOptions() {
+    if (route()?.tool === "pdf-to-pdfa") {
+      $("options").innerHTML = `<p class="hint">${esc(label(toolOf(route()).desc))}
+        <a href="/apps/doctools#submission-check">${esc(t("dt.checkFirst"))}</a></p>`;
+      return;
+    }
     const schema = openOptions();
     if (!schema.length) {
       $("options").innerHTML = "";
@@ -300,6 +306,7 @@
     const on = r.to === chosen && !stopped;
     let caption = "." + r.to;
     if (stopped) caption = label(stopped);
+    else if (r.to === "pdfa") caption = "Ghostscript + veraPDF";
     else if (r.tool === "pdf-to-doc" && r.to === "pptx") {
       const editable = toolOf(r)?.options?.some(o => o.key === "editableText");
       caption = editable ? t("conv.slideModes") : t("conv.pagePictures");
@@ -413,7 +420,11 @@
 
   // A successful PPTX may still contain picture-only pages. Keep the
   // converter's counts and original page numbers next to its download.
-  function slideSummary(job) {
+  function conversionSummary(job) {
+    if (job.tool === "pdf-to-pdfa") {
+      const note = job.result?.report?.sections?.[0];
+      return note ? `<div class="hint"><b>${esc(label(note.title))}</b> · ${esc(label(note.text))}</div>` : "";
+    }
     if (job.tool !== "pdf-to-doc" || !job.result?.files?.some(f => /\.pptx$/i.test(f.name))) return "";
     const lines = (job.result.report?.sections || []).map(section => {
       if (section.type === "note") return esc(label(section.text));
@@ -433,7 +444,7 @@
       (busy && job.message ? ` <small class="hint">${esc(job.message)}</small>` : "") +
       (job.error ? `<div class="hint" style="color:#c4314b">${esc(job.error)}</div>` : "") +
       (busy ? `<div class="dt-bar"><i style="width:${job.percent || 0}%"></i></div>` : "") +
-      (files ? `<div class="dt-out">${files}</div>` + slideSummary(job) : "") +
+      (files ? `<div class="dt-out">${files}</div>` + conversionSummary(job) : "") +
       `</div>` +
       `<span class="dt-st ${esc(job.status)}">${esc(t("dt.status." + job.status))}</span>` +
       (busy
