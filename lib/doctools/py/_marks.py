@@ -203,5 +203,5 @@ def generate(payload, out_dir):
     with_date(image, label, options).save(file, format="PNG")
     result = {"files": [describe(file)]}
     if label:
-        result["report"] = {"sections": [{"type": "note", "title": {"en": "Date mark", "zh": "日期標記"}, "text": label}]}
+        result["report"] = {"sections": [{"type": "note", "title": {"en": "Date mark", "zh": "日期標記"}, "text": {"en": label, "zh": label}}]}
     return result

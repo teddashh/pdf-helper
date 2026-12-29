@@ -120,6 +120,11 @@
       return `<div class="field"><label for="${id}">${name}</label>` +
         `<textarea class="input" id="${id}" rows="4" data-key="${esc(option.key)}"${ph}${required}></textarea></div>`;
     }
+    if (option.key === "dateValue") {
+      const type = values.dateMark === "date" ? "date" : "datetime-local";
+      return `<div class="field"><label for="${id}">${name}</label>` +
+        `<input class="input" type="${type}" id="${id}" data-key="dateValue"></div>`;
+    }
     const numeric = option.type === "number";
     const secret = option.type === "password";
     const attrs =
@@ -183,7 +188,9 @@
       if (was === undefined) continue;
       if (target instanceof HTMLInputElement && target.dataset.value !== undefined) target.checked = was.includes(target.dataset.value);
       else if (target instanceof HTMLInputElement && target.type === "checkbox") target.checked = !!was;
-      else target.value = was;
+      else if (target.dataset.key === "dateValue" && was && target instanceof HTMLInputElement) {
+        target.value = target.type === "date" ? was.slice(0,10) : was.length === 10 ? was + "T00:00" : was;
+      } else target.value = was;
     }
   }
 
@@ -206,6 +213,13 @@
       .filter((o) => visible(o, values))
       .map((option) => fieldHtml(option, values))
       .join("");
+    const date = $("opt-dateMark");
+    if (date) {
+      const hint = document.createElement("small");
+      hint.className = "hint";
+      hint.textContent = t("ink.caption");
+      date.after(hint);
+    }
     const corners = $("opt-corners");
     if (current.id === "scan-repair" && corners instanceof HTMLInputElement && staged.length) {
       const file = repairFiles.get(staged[0]);
@@ -306,6 +320,12 @@
       }
       out[option.key] = value;
     }
+    if (out.dateMark && out.dateMark !== "none" && !out.dateValue) {
+      // Wall clock on the user's device, including for a remote private installation.
+      const now = new Date();
+      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+      out.dateValue = local.toISOString().slice(0, out.dateMark === "date" ? 10 : 16);
+    }
     return out;
   }
 
@@ -330,6 +350,8 @@
     current = catalogue.tools.find((x) => x.id === id && x.ready) || null;
     repairController?.abort();
     uploads.reset();
+    document.querySelector("signature-pad")?.remove();
+    document.querySelector(".dt-ink-links")?.remove();
     staged = [];
     $("attachment-picker")?.remove();
     // Defaults for the new tool must not be inferred from fields left in the
@@ -382,7 +404,22 @@
 
     // Some tools work on text typed into the form and take no files at all,
     // so they get no drop zone to leave sitting there unusable.
-    const takesFiles = current.accepts.length > 0 && !stopped;
+    const drawing = current.id === "sign-draw";
+    const making = drawing || current.id === "seal-generate" || current.id === "sign-type";
+    $("run").textContent = t(making ? "ink.make" : "dt.run");
+    if (drawing && !stopped) $("options").before(document.createElement("signature-pad"));
+    if (current.id === "pdf-stamp" || current.id === "pdf-seam-stamp") {
+      const links = document.createElement("nav");
+      links.className = "dt-ink-links";
+      for (const tool of catalogue.tools.filter(row => ["seal-generate", "sign-type", "sign-draw"].includes(row.id))) {
+        const link = document.createElement("a");
+        link.href = "#" + tool.id;
+        link.textContent = label(tool);
+        links.append(link);
+      }
+      $("drop").before(links);
+    }
+    const takesFiles = current.accepts.length > 0 && !stopped && !drawing;
     $("drop").hidden = !takesFiles;
     // A tool wanting a particular combination asks for it in words, because
     // "accepts PDF, PNG, JPG" reads as "any one of these will do".
@@ -518,7 +555,17 @@
 
   async function run() {
     if (document.getElementById("run").disabled) return;
-    if (!staged.length && current.accepts.length) {
+    const pad = document.querySelector("signature-pad canvas");
+    if (pad && !pad.hasAttribute("data-ink")) {
+      $("msg").textContent = t("ink.missing");
+      return;
+    }
+    const date = $("opt-dateValue");
+    if (date instanceof HTMLInputElement && !date.validity.valid) {
+      $("msg").textContent = t("ink.date");
+      return;
+    }
+    if (!staged.length && current.accepts.length && !pad) {
       $("msg").textContent = t("dt.pickFirst");
       return;
     }
@@ -535,7 +582,7 @@
       tool: current.id,
       uploadIds: staged.map(file=>file.id),
       options: buildOptions(),
-    }, refreshJobs);
+    }, refreshJobs, pad instanceof HTMLCanvasElement ? pad : undefined);
   }
 
   // ---- jobs --------------------------------------------------------------
