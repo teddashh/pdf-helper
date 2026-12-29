@@ -120,3 +120,25 @@ assert a.height > a.width and a.getchannel("A").crop((0,a.width,a.width,a.height
     }
   }
 });
+
+test("an empty strip of a typed signature cannot pass as a sealed page", async () => {
+  const {files:[img]} = await run("sign-type", { text: "Li", outputName: "short" });
+  const pdf = {path:path.join(work,"sixteen.pdf"), kind:"pdf"};
+  py(`
+import pymupdf as f
+d=f.open()
+for _ in range(16):
+    d.new_page()
+d.save(sys.argv[1])
+`,pdf.path);
+  const inputs = [pdf, {...img,kind:"png"}];
+  await assert.rejects(run("pdf-seam-stamp", {}, inputs), /empty strip.*分組/);
+  const {files:[grouped]} = await run("pdf-seam-stamp", {groupSize:2}, inputs);
+  py(`
+import pymupdf as f
+with f.open(sys.argv[1]) as d:
+    assert len(d)==16
+    for page in d:
+        assert min(page.get_pixmap(clip=(530,280,595,556)).samples) < 180
+`,grouped.path);
+});

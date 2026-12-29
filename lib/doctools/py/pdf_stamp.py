@@ -320,6 +320,12 @@ def _seal_group(doc, indices, image, edge, size, height, offset):
             high = low + 1
         crop = (low, 0, high, image.height) if horizontal_cut else (0, low, image.width, high)
         strip = image.crop(crop)
+        if not strip.getchannel("A").getbbox():
+            raise WorkerError(
+                f"Page {index + 1} has an empty strip. Seal in smaller groups or choose another image. "
+                f"第 {index + 1} 頁的印章切片為空白，請減少每枚跨頁數分組蓋印或更換圖檔。",
+                "empty_strip",
+            )
         png = _as_png(strip)
 
         page = doc[index]
