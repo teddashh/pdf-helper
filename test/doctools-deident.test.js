@@ -349,13 +349,11 @@ test("a PDF is redacted and a text file masked, without being asked which", asyn
   assert.equal(pair(fromText.report, "Result", "Items masked"), "1");
 });
 
-test("PDFs and text files dropped in together are refused rather than half done", async () => {
+test("a mixed batch creates separate masked outputs", async () => {
   const pdf = await makePdf([LINES], "mixed-pdf");
   const text = { ...textFile("ID: A123456789"), kind: "txt" };
-  await assert.rejects(
-    () => deident({ op: "run", outDir: outDir("run-mixed"), inputs: [pdf, text], options: {} }),
-    /run each sort on its own/
-  );
+  const result = await deident({ op: "run", outDir: outDir("run-mixed"), inputs: [pdf, text], options: {} });
+  assert.deepEqual(result.report.sections[0].rows.map(row=>row[3]),["mixed-pdf_masked.pdf","notes_masked.txt"]);
 });
 
 test("several PDFs are redacted in one go, counted together", async () => {
@@ -367,11 +365,11 @@ test("several PDFs are redacted in one go, counted together", async () => {
     inputs: [first, second],
     options: {},
   });
-  assert.equal(result.files.length, 2);
+  assert.deepEqual(result.files.map(f=>f.name), ["masked.zip"]);
   assert.equal(pair(result.report, "Result", "Files redacted"), "2");
   assert.equal(pair(result.report, "Result", "Items redacted"), "4");
   assert.deepStrictEqual(
-    result.files.map((f) => f.name),
+    result.report.sections[0].rows.map(row => row[3]),
     ["batch-one_masked.pdf", "batch-two_masked.pdf"]
   );
 });
@@ -386,7 +384,7 @@ test("same-named PDFs keep both redacted outputs", async () => {
     options: {},
   });
   assert.deepStrictEqual(
-    result.files.map((file) => file.name),
+    result.report.sections[0].rows.map(row => row[3]),
     ["same_masked.pdf", "same_masked (2).pdf"],
   );
 });

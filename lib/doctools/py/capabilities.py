@@ -95,7 +95,12 @@ def _llm_state():
 
 
 def handle(_payload):
-    return {"office": _office_state(), "ocr": _ocr_state(), "llm": _llm_state()}
+    programs = {"gs": "Ghostscript", "verapdf": "veraPDF CLI", "java": "Java"}
+    missing = [name for cmd, name in programs.items() if not shutil.which(cmd)]
+    return {
+        "office": _office_state(), "ocr": _ocr_state(), "llm": _llm_state(),
+        "pdfa": {"ok": not missing, "missing": missing},
+    }
 
 
 if __name__ == "__main__":

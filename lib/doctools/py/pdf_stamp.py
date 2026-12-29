@@ -13,6 +13,8 @@ import os
 import re
 
 import pymupdf as fitz
+from _batch import batch
+from _marks import date_label, generate, with_date
 from _pdfutil import (
     describe,
     force_suffix,
@@ -58,7 +60,7 @@ def _int(options, key, default, low, high):
     return max(low, min(high, value))
 
 
-def _split_inputs(payload):
+def _split_inputs(payload, multiple=False):
     """Sort the uploads into the document and the chop.
 
     `kind` is sniffed from the magic bytes server-side, so this does not depend
@@ -73,11 +75,11 @@ def _split_inputs(payload):
         raise WorkerError("add the PDF you want to stamp", "no_pdf")
     if not images:
         raise WorkerError("add an image of the chop, signature or logo", "no_stamp")
-    if len(pdfs) > 1:
+    if not multiple and len(pdfs) > 1:
         raise WorkerError("stamp one PDF at a time", "too_many_pdfs")
     if len(images) > 1:
         raise WorkerError("use one stamp image at a time", "too_many_stamps")
-    return pdfs[0], images[0]
+    return (pdfs if multiple else pdfs[0]), images[0]
 
 
 def _prepare(item, options):
@@ -165,7 +167,8 @@ def op_stamp(payload, out_dir):
     opacity = _int(options, "opacity", 100, 10, 100)
     rotate = _int(options, "rotate", 0, -180, 180)
 
-    image = _turn(_fade(_prepare(image_item, options), opacity), rotate)
+    label = date_label(options)
+    image = _turn(_fade(with_date(_prepare(image_item, options), label, options), opacity), rotate)
     png = _as_png(image)
     width = width_mm * MM
     height = width * image.height / image.width
@@ -208,6 +211,7 @@ def op_stamp(payload, out_dir):
                         "Result",
                         "結果",
                         [
+                            *([[_t("Date mark", "日期標記"), label]] if label else []),
                             [_t("Pages stamped", "已用印頁數"), str(len(indices))],
                             [_t("Stamp width", "印章寬度"), f"{width_mm} mm"],
                             [
@@ -244,7 +248,8 @@ def op_seam_stamp(payload, out_dir):
     opacity = _int(options, "opacity", 100, 10, 100)
     group_size = _int(options, "groupSize", 0, 0, 200)
 
-    image = _fade(_prepare(image_item, options), opacity)
+    label = date_label(options)
+    image = _fade(with_date(_prepare(image_item, options), label, options), opacity)
     size = size_mm * MM
     # The chop is square on the page whatever the source aspect, because a strip
     # of it has to line up with the strips on the pages either side.
@@ -282,6 +287,7 @@ def op_seam_stamp(payload, out_dir):
                         "Result",
                         "結果",
                         [
+                            *([[_t("Date mark", "日期標記"), label]] if label else []),
                             [_t("Pages sealed", "蓋印頁數"), str(len(indices))],
                             [_t("Seals", "印章枚數"), str(len(groups))],
                             [_t("Pages per seal", "每枚跨頁數"), str(widest)],
@@ -314,6 +320,12 @@ def _seal_group(doc, indices, image, edge, size, height, offset):
             high = low + 1
         crop = (low, 0, high, image.height) if horizontal_cut else (0, low, image.width, high)
         strip = image.crop(crop)
+        if not strip.getchannel("A").getbbox():
+            raise WorkerError(
+                f"Page {index + 1} has an empty strip. Seal in smaller groups or choose another image. "
+                f"第 {index + 1} 頁的印章切片為空白，請減少每枚跨頁數分組蓋印或更換圖檔。",
+                "empty_strip",
+            )
         png = _as_png(strip)
 
         page = doc[index]
@@ -343,6 +355,9 @@ def _seal_group(doc, indices, image, edge, size, height, offset):
 
 
 OPS = {
+    "seal-generate": generate,
+    "sign-type": generate,
+    "sign-draw": generate,
     "stamp": op_stamp,
     "seam-stamp": op_seam_stamp,
 }
@@ -355,7 +370,11 @@ def handle(payload):
     out_dir = payload.get("outDir")
     if not out_dir:
         raise WorkerError("no output directory", "bad_request")
-    result = OPS[op](payload, out_dir)
+    if op == "stamp" and len(payload.get("inputs") or []) > 2:
+        pdfs, image = _split_inputs(payload, multiple=True)
+        result = batch(payload, out_dir, pdfs, op_stamp, "stamped.zip", shared=[image])
+    else:
+        result = OPS[op](payload, out_dir)
     progress(100, "done")
     return result
 

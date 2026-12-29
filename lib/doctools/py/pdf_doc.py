@@ -7,6 +7,7 @@ weighs, and how a reader navigates it.
 import os
 import re
 
+from _batch import batch
 from _pdfutil import (
     body_size,
     describe,
@@ -263,7 +264,11 @@ def handle(payload):
     out_dir = payload.get("outDir")
     if not out_dir:
         raise WorkerError("no output directory", "bad_request")
-    result = OPS[op](payload, out_dir)
+    items = payload.get("inputs") or []
+    if op == "compress" and len(items) > 1:
+        result = batch(payload, out_dir, items, op_compress, "compressed.zip")
+    else:
+        result = OPS[op](payload, out_dir)
     progress(100, "done")
     return result
 

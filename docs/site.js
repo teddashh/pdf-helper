@@ -56,3 +56,14 @@ fetch("catalogue.json").then(r => r.json()).then(data => {
   byId("empty").textContent = "Reload to retry · 請重新載入目錄";
 });
 render();
+
+// These are fixed, downsampled impressions from the installed seal generator.
+// Only load the chosen pair. Switching languages preserves both settings.
+function compareSeals() {
+  const face = byId("seal-face").value;
+  const shape = document.querySelector('input[name="seal-shape"]:checked').value;
+  const images = document.querySelectorAll(".impressions img");
+  images[0].src = `seals/${face}-${shape}-white.webp`;
+  images[1].src = `seals/${face}-${shape}-red.webp`;
+}
+document.querySelector(".seal-controls").addEventListener("change", compareSeals);

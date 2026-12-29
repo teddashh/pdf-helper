@@ -2,7 +2,7 @@
 
 [English](README.md) · [互動展示](https://teddashh.github.io/pdf-helper/) · [上游版本與參考來源](UPSTREAMS.md)
 
-在[頁面工作台](https://teddashh.github.io/pdf-helper/)直接編輯 PDF。可以先試六頁插畫圖鑑，或拖入自己的檔案。靜態展示頁在瀏覽器讀寫 PDF。[安裝本機版](#安裝)後，另可使用 41 項文件工具，包含 OCR、填表、用印、版本比對與 Office 轉檔。
+在[頁面工作台](https://teddashh.github.io/pdf-helper/)直接編輯 PDF。可以先試六頁插畫圖鑑，或拖入自己的檔案。靜態展示頁在瀏覽器讀寫 PDF。[安裝本機版](#安裝)後，另可使用 46 項文件工具，包含 OCR、填表、用印、版本比對與 Office 轉檔。
 
 ![頁面工作台顯示六頁插畫圖鑑、選頁工具與列印設定](docs/studio.zh-TW.png)
 
@@ -13,6 +13,26 @@
 「智慧分件」可依書籤、文字、空白頁、指定 QR 碼或 Patch T 分隔頁切分。核對頁碼對照表後可逐份下載或分批打包，每個 ZIP 最多 12 份、60 MiB。Pages 上也能直接標註與辨識分隔頁。
 
 **純影像副本**會依選頁、旋轉、手寫標記與列印版面，直接從瀏覽器產生新的 PDF。原始檔不會上傳。每個版位以最高 144 DPI 繪製，長邊上限 4,096 像素。紙面上的內容仍可被人閱讀或用 OCR 辨識。需要遮蔽時，請先清除敏感文字並逐頁核對。含可切換圖層的 PDF 請用這個選項，普通匯出會停止，以免隱藏圖層意外顯示。
+
+### 製作印章與簽名
+
+在本機版選擇下列工具。執行後可下載透明底 PNG，或按一下將成品帶到「用印與簽名」(`pdf-stamp`) 或「騎縫章」(`pdf-seam-stamp`)，再選 PDF。請只使用獲授權的印章與簽名，妥善保管可重複使用的圖檔。
+
+| 工具 | 操作 |
+|---|---|
+| [製作印章](http://127.0.0.1:3000/apps/doctools#seal-generate) | 輸入 1 至 4 字，選方章或圓章、直排或橫排、飽滿或斑駁。白文的字形挖空透明，會透出紙面內容。朱文為紅字紅框。 |
+| [打字簽名](http://127.0.0.1:3000/apps/doctools#sign-type) | 輸入最多 32 字的姓名，產生字型簽名。與印章共用四款內附字型，遇缺字請換字型。 |
+| [手寫簽名](http://127.0.0.1:3000/apps/doctools#sign-draw) | 用滑鼠、觸控筆或手指書寫。程式會裁掉四周透明空白。 |
+
+「陳小明印」直排從右欄往下讀（上排「明陳」，下排「印小」），橫排從左往右讀（上排「陳小」，下排「明印」）。用印時可指定頁碼、位置與寬度。騎縫章將一張圖分切到同一份 PDF 的頁緣，切片過細時請減少每枚跨頁數。
+
+**日期標記**預設關閉。製圖或套用到 PDF 時擇一加入，避免重複。留白使用執行時的本機時間，或輸入西元日期 `2026-12-29` 或日期與時間 `2026-12-29T14:30`。選民國格式可顯示 `115/12/29 14:30`。日期標記隨圖片縮放、旋轉或分切。這些圖像不提供身分或時間驗證。
+
+### 批次下載
+
+在 `pdf-compress`、`pdf-stamp` 或 `deident` 選多份文件，即可用同一組設定逐檔處理。每批最多 12 份文件，PDF 合計 500 頁，輸入共 60 MiB（含用印共用的一張圖片），壓縮成 ZIP 前的輸出另限 60 MiB。核對逐檔報告，ZIP 只含成功項目。僅預覽或全部失敗時不產生 ZIP。
+
+`deident` 可混選 PDF 和 TXT、CSV、MD、JSON、XML。每份文字檔各自輸出為 UTF-8（含 BOM）的 `.txt`。沿用 PDF 預覽保留代碼時，檔案和順序須與預覽時相同。
 
 ### 安裝版工具
 
@@ -32,7 +52,7 @@
 | 檢查未顯示圖片 | `pdf-hidden-scan` 搭配 `{"thumbnails":true}` | 縮圖可能含隱私資料。另開 `"removeImages":true` 才會移除並複檢畫面。請保留原稿。 |
 | 平鋪圖片浮水印 | `pdf-watermark` 加一張圖片及 PDF，設定 `{"mode":"image","layout":"tiled","size_mm":40,"gap_mm":20}` | `"flatten":true` 會把整份文件壓成圖片，包括未加浮水印的頁面，文字搜尋、連結與表單功能會消失。 |
 
-### 在 main 版檢查裁切或塗銷過的文件
+### 檢查裁切或塗銷過的文件
 
 分享前，在安裝版執行「隱藏內容掃描」。報告會逐頁統計裁切框外的字元、圖片與圖形，並列出原始像素超出裁切路徑的圖片。影像採抽樣檢查，細小或低對比內容可能漏報。若顯示「檢查未完成」，請分割檔案再試。
 
@@ -78,7 +98,7 @@
 
 ## 安裝
 
-使用 Node.js 24 和 Python 3.14。Linux 實測環境以 LibreOffice 轉換 Office 文件，以 Tesseract 辨識文字。在 Debian 或 Ubuntu 可執行以下指令。
+使用 Node.js 24 和 Python 3.14。基本安裝完成後即可離線用印、簽名與處理 PDF，無須 API 金鑰。若不需 Office 轉檔與 OCR，可略過前兩行 Debian 或 Ubuntu 套件安裝指令。
 
 ```sh
 sudo apt-get update
@@ -93,6 +113,20 @@ npm start
 ```
 
 開啟[工具首頁](http://127.0.0.1:3000/apps/pdf)，用中文或英文搜尋。缺少外部程式或語言包時，目錄會提示。[文件轉檔](http://127.0.0.1:3000/apps/convert)依輸入檔案提供可選格式。也能直接開啟[頁面編輯器](http://127.0.0.1:3000/apps/doctools#pdf-editor)。請使用同一個瀏覽器設定檔查看歷史作業。
+
+### 選用的 PDF/A-2b 安裝步驟
+
+在 Linux 安裝 Ghostscript、Java 和 veraPDF 命令列工具。以下範例需要一個尚不存在的安裝目錄。若已下載[指定版本的安裝檔](UPSTREAMS.md#pdfa-2b)，可先將 `VERAPDF_ARCHIVE` 設成 ZIP 路徑。啟動前請確認 `gs`、`java`、`verapdf` 都在 PATH。
+
+```sh
+sudo apt-get install -y ghostscript openjdk-21-jre-headless curl unzip
+mkdir -p "$HOME/.local"
+bash scripts/install-verapdf.sh "$HOME/.local/vera"
+export PATH="$HOME/.local/vera:$PATH"
+npm start
+```
+
+在[PDF 轉 PDF/A-2b](http://127.0.0.1:3000/apps/doctools#pdf-to-pdfa)或「文件轉檔」選一份 PDF。Ghostscript 在本機轉檔，veraPDF 依 2b 驗證，通過才提供 `*-pdfa-2b.pdf`。請保留原檔，轉檔會使數位簽章失效，表單可能無法再填寫。確認報告、頁數與版面，再做「送件前檢核」。安裝後可執行 `REQUIRE_PDFA=1 node --test test/pdfa.test.js` 與 `node scripts/check-pdfa.js` 驗證流程，後者需先安裝下方的 Chromium 測試環境。
 
 ## 掃描與列印
 
@@ -125,12 +159,18 @@ bash docs/booklet.sh
 3. 作業為 `queued` 或 `running` 時定期查詢 `GET /jobs/{id}`。完成後狀態為 `done`，讀取 `result.report` 和 `result.files`，將檔名做 URL 編碼，再用 `GET /jobs/{id}/files/{name}` 下載。其他終止狀態為 `failed`、`cancelled`、`interrupted`。
 4. 以 `GET /jobs` 查詢近期作業，`POST /jobs/{id}/cancel` 取消作業，處理完畢可用 `DELETE /uploads/{id}` 刪除暫存輸入。
 
-要接續處理，對已完成的 PDF 結果送出空的 `POST /jobs/{id}/files/{name}/stage`。伺服器核對擁有者、檔名、大小與 PDF 檔頭，建立獨立暫存副本。以 `GET /uploads/{id}` 讀取暫存資訊，把回傳的 ID 放進下一筆作業的 `uploadIds`。兩個端點都沿用原工作階段，過期的結果需重新產生。 可把以下指令放在 `docs/booklet.sh` 末尾，沿用尚未移除的 cookie 檔。
+要接續處理，對已完成的 PDF 結果送出空的 `POST /jobs/{id}/files/{name}/stage`。伺服器核對擁有者、檔名、大小與 PDF 檔頭，建立獨立暫存副本。以 `GET /uploads/{id}` 讀取暫存資訊，把回傳的 ID 放進下一筆作業的 `uploadIds`。同一端點也接受 PNG，但僅限 `seal-generate`、`sign-type`、`sign-draw` 的成品。用印時把 PNG 與 PDF 的暫存 ID 一起放進 `uploadIds`。兩個端點都沿用原工作階段，過期的結果需重新產生。可把以下指令放在 `docs/booklet.sh` 末尾，沿用尚未移除的 cookie 檔。
 
 ```sh
 next=$(curl -fsS -b "$jar" -X POST "$api/jobs/$job/files/booklet.pdf/stage" | jq -er .id)
 curl -fsS -b "$jar" "$api/uploads/$next"
 curl -fsS -b "$jar" --json "$(jq -nc --arg id "$next" '{tool:"pdf-wordcount",uploadIds:[$id],options:{}}')" "$api/jobs"
+```
+
+例如，以下 `POST /jobs` 內容可產生附民國日期標記的方章，無須先上傳檔案。
+
+```json
+{"tool":"seal-generate","uploadIds":[],"options":{"text":"陳小明印","font":"wenkai","dateMark":"date","dateFormat":"roc","dateValue":"2026-12-29"}}
 ```
 
 ## 執行環境與隱私
@@ -145,7 +185,18 @@ curl -fsS -b "$jar" --json "$(jq -nc --arg id "$next" '{tool:"pdf-wordcount",upl
 | `DOCTOOLS_LANE_GENERAL`、`DOCTOOLS_LANE_OFFICE`、`DOCTOOLS_LANE_OCR` | SQLite 記錄作業。預設一般作業可同時執行 3 個，Office 和 OCR 各 1 個。Office 請維持循序執行。 |
 | `DOCTOOLS_WORKER_TIMEOUT_MS` | 預設 300,000 毫秒，個別工具可另訂。POSIX 環境取消作業會先終止衍生程序，再釋出名額。 |
 
-翻譯預設關閉。啟用後會將文字送到指定服務，可能產生費用，請先確認可分享文件內容。透過環境變數提供金鑰，再以 `PDF_ENABLE_TRANSLATION=1 npm start` 啟動。預設使用 `openai:gpt-4o` 與 `OPENAI_API_KEY`。可用 `PPTX_ROLE_TRANSLATE=provider:model` 切換[供應商與模型](lib/ai/agents.config.json)。自訂 `LLM_BASE_OPENAI` 等端點時，請僅使用可信任的服務。測試使用本機模擬端點。
+### 選用的文字服務
+
+**只有「逐句翻譯」和「文件問答與摘要」會將文字傳送給您指定的供應商。兩者各自預設關閉，未啟用時所有文字都留在本機。** 只有啟用並執行該工具才會傳送。請確認內容可分享，供應商可能按次計費。問題與報告也會保存在本機作業紀錄。
+
+透過環境變數提供自己的 API 金鑰，選擇以下一行啟動。預設為 `openai:gpt-4o` 和 `OPENAI_API_KEY`。可各自設定 `PPTX_ROLE_DOC_ASK` 或 `PPTX_ROLE_TRANSLATE` 為 `provider:model`。另支援 `anthropic`（`ANTHROPIC_API_KEY`）、`google`（`GOOGLE_API_KEY`）。請參閱[設定檔](lib/ai/agents.config.json)。自訂 `LLM_BASE_OPENAI` 等端點時，只能指定可信任的服務，程式不跟隨重新導向。
+
+```sh
+PDF_ENABLE_DOC_ASK=1 npm start
+PDF_ENABLE_TRANSLATION=1 npm start
+```
+
+[文件問答與摘要](http://127.0.0.1:3000/apps/doctools#doc-ask)接受一份 PDF。摘要用 `{"mode":"summary"}`，提問用 `{"mode":"ask","question":"何時付款？"}`（最多 1,000 字）。程式會將擷取的文字、頁碼與問題分批傳送，長文件另需整合答案。超過 32 批（每批約 12,000 字）會在傳送前停止，請先分割。沒有文字的頁面會略過並列入報告，掃描稿請先 OCR。程式按 PDF 實際頁序（從 1 起）核對引文，仍需自行確認模型的解讀。
 
 ## 驗證與發布
 
@@ -157,6 +208,9 @@ npm run typecheck
 npm run lint
 npm test
 npm run smoke
+node scripts/check-marks.js
+node scripts/check-batch.js
+node scripts/browser-doc-ask.js
 node scripts/check-chain.js
 node scripts/check-editor.js
 node scripts/check-studio.js
@@ -179,7 +233,7 @@ npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-獨立 PDF 引擎會重開檔案，檢查跳頁、24 種列印版面與複製旋轉頁面的標註像素。瀏覽器測試涵蓋專案重開、QR 分件、手機與桌面下載。測試數量詳見[發行說明](https://github.com/teddashh/pdf-helper/releases/tag/v1.4.0)。下列效能數據量測於 1.2.0。
+獨立 PDF 引擎會重開檔案，檢查跳頁、24 種列印版面與複製旋轉頁面的標註像素。瀏覽器測試涵蓋專案重開、QR 分件、手機與桌面下載。測試數量詳見[發行說明](https://github.com/teddashh/pdf-helper/releases/tag/v1.5.0)。下列效能數據量測於 1.2.0。
 
 掃描與列印實測分兩條流程執行九項操作，共上傳兩次、主機內交接七次、核准九次，下載檔與核准的預覽逐位元相同。另以十二份文件併發送出，驗證取消、重啟與已完成檔案的內容一致性。
 
@@ -212,6 +266,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## 授權與原始碼
 
-本儲存庫的 PDF Helper 自有程式碼採用 [GNU Affero 通用公眾授權條款第 3 版](LICENSE)（AGPL-3.0-only）。[下載 v1.4.0 原始碼](https://github.com/teddashh/pdf-helper/tree/v1.4.0)，內含建置腳本及鎖定相依版本的檔案。本機工具和展示頁均提供原始碼連結。部署修改版時，請更新連結，提供對應版本的完整原始碼。
+本儲存庫的 PDF Helper 自有程式碼採用 [GNU Affero 通用公眾授權條款第 3 版](LICENSE)（AGPL-3.0-only）。[下載 v1.5.0 原始碼](https://github.com/teddashh/pdf-helper/tree/v1.5.0)，內含建置腳本及鎖定相依版本的檔案。本機工具和展示頁均提供原始碼連結。部署修改版時，請更新連結，提供對應版本的完整原始碼。
 
-隨附的第三方程式、字型和資料各自保留原授權，請參閱[第三方聲明](UPSTREAMS.md#browser-engines)及資源目錄內的授權檔。工具授權不適用於您處理的文件。
+隨附的第三方程式、字型和資料各自保留原授權，請參閱[第三方聲明](UPSTREAMS.md)及資源目錄內的授權檔。工具授權不適用於您處理的文件。

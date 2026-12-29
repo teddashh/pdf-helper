@@ -7,6 +7,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
+      REQUIRE_PDFA: "1"
       OMP_THREAD_LIMIT: "1"
       OPENBLAS_NUM_THREADS: "1"
     steps:
@@ -23,8 +24,10 @@ jobs:
           cache: pip
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libreoffice fonts-dejavu-core fonts-noto-cjk tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-chi-sim tesseract-ocr-eng
+          sudo apt-get install -y ghostscript openjdk-21-jre-headless unzip curl libreoffice fonts-dejavu-core fonts-noto-cjk tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-chi-sim tesseract-ocr-eng
           python -m pip install -r requirements.txt -r requirements-dev.txt
+          bash scripts/install-verapdf.sh "$RUNNER_TEMP/vera"
+          echo "$RUNNER_TEMP/vera" >> "$GITHUB_PATH"
           npm ci
           npx playwright install --with-deps chromium
       - run: npm run build
@@ -50,4 +53,8 @@ jobs:
       - run: node scripts/check-watermark.js
       - run: node scripts/check-recovery.js
       - run: node scripts/check-restart.js
+      - run: node scripts/check-marks.js
+      - run: node scripts/check-batch.js
+      - run: node scripts/browser-doc-ask.js
+      - run: node scripts/check-pdfa.js
       - run: npm run site:check

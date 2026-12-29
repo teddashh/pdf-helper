@@ -10,6 +10,12 @@
   function files(job, escape) {
     return (job.result?.files || []).map(({ name }) => {
       const download = `<a class="btn ghost sm" href="${resultUrl(job.id, name)}" download>⭳ ${escape(name)}</a>`;
+      if (["seal-generate", "sign-type", "sign-draw"].includes(job.tool) && /\.png$/i.test(name)) {
+        const action = (target, key) => `<button type="button" class="btn ghost sm" data-mark="${target}" ` +
+          `data-job="${escape(job.id)}" data-file="${escape(name)}">${escape(t(key))} →</button>`;
+        return `<div class="dt-ink"><img loading="lazy" src="${resultUrl(job.id,name)}" alt="${escape(t("ink.media"))}">` +
+          download + action("pdf-stamp","ink.stamp") + action("pdf-seam-stamp","ink.seam") + "</div>";
+      }
       if (!/\.pdf$/i.test(name)) return download;
       const query = new URLSearchParams({ job: job.id, file: name });
       return `<span class="dt-result">${download}` +
@@ -69,7 +75,32 @@
       studio.button.onclick = () => show(window.I18N.getLang() === "zh" ?
         "只將輸出 PDF 傳到此工具伺服器。接續處理後，瀏覽器中的編排紀錄會清除。" :
         "Only the output PDF goes to this tool server. Continuing clears the browser layout history.");
-    } else document.getElementById("jobs").addEventListener("click", e => {
+    } else document.getElementById("jobs").addEventListener("click", async e => {
+      const mark = e.target instanceof Element && e.target.closest("button[data-mark]");
+      if (mark instanceof HTMLButtonElement) {
+        request?.abort();
+        const current = new AbortController();
+        request = current;
+        const cancel = () => current.abort();
+        window.addEventListener("hashchange", cancel, { once: true });
+        mark.disabled = true;
+        const { job, file, mark: target } = mark.dataset;
+        try {
+          const res = await fetch(resultUrl(job, file) + "/stage", {
+            method: "POST", signal: AbortSignal.any([current.signal, AbortSignal.timeout(30000)])
+          });
+          if (!res.ok) throw new Error();
+          const { id } = await res.json();
+          if (!current.signal.aborted) location.assign("/apps/doctools?upload=" + encodeURIComponent(id) + "#" + target);
+        } catch {
+          if (!current.signal.aborted) document.getElementById("job-alert").textContent = t("dt.nextFailed");
+        } finally {
+          window.removeEventListener("hashchange", cancel);
+          if (request === current) request = null;
+          mark.disabled = false;
+        }
+        return;
+      }
       const trigger = e.target instanceof Element && e.target.closest("button[data-continue]");
       if (!(trigger instanceof HTMLButtonElement)) return;
       const { continue: job, file } = trigger.dataset;
@@ -159,7 +190,7 @@
     };
     // A tool switch owns a new queue and new controls. An old completion
     // must never clear credentials or unlock a request in the new form.
-    async function submit(payload, refreshJobs) {
+    async function submit(payload, refreshJobs, pad = null) {
       if (submitting || queue.length || !ready()) return;
       const owner = controller;
       const message = document.getElementById("msg");
@@ -170,6 +201,18 @@
       update();
       message.textContent = t("dt.submitting");
       try {
+        if (pad) {
+          const png = await new Promise(resolve => pad.toBlob(resolve, "image/png"));
+          if (!png || signal.aborted) throw new Error();
+          const upload = await fetch(base + "/uploads?name=signature.png", { method: "POST", body: png, signal });
+          const file = await upload.json();
+          if (owner !== controller) return;
+          if (!upload.ok) {
+            message.textContent = file.error || t("dt.nextFailed");
+            return;
+          }
+          payload.uploadIds = [file.id];
+        }
         const res = await fetch(base+"/jobs",{
           method:"POST", headers:{"content-type":"application/json"},
           signal, body:JSON.stringify(payload)

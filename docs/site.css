@@ -53,3 +53,50 @@ a { color:var(--tm-purple-deep); text-underline-offset:3px }
 .timings div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px }
 .timings b { color:var(--tm-purple-deep) }
 @media (max-width:420px) { .appbar .shortcuts { display:none } }
+
+#seals {
+  display:grid; grid-template-columns:1fr 1fr; align-items:center;
+  column-gap:clamp(24px,5vw,76px); padding:clamp(20px,3vw,42px); scroll-margin-top:16px;
+}
+.seal-copy { align-self:end }
+.seal-actions { align-self:start }
+.seal-copy strong { color:var(--tm-purple-deep); font-size:14px }
+.seal-copy h2 { font-size:clamp(23px,3vw,30px); letter-spacing:-.025em; line-height:1.2; margin-top:8px }
+.seal-copy p,.seal-actions p,.installed p { color:var(--tm-muted); margin:12px 0; line-height:1.65 }
+.seal-actions .btn,.tool-jump { margin-top:6px; font-weight:600; font-size:14px; display:inline-block }
+.seal-actions .btn { margin-right:14px }
+.seal-copy p { margin-bottom:0 }
+.seal-proof { min-width:0; grid-area:1 / 2 / 3 / 3 }
+.seal-controls,.impressions { display:grid; grid-template-columns:1fr 1fr; gap:16px; font-size:14px; font-weight:600 }
+.seal-controls > label { min-width:0 }
+.seal-controls .input { font-weight:400 }
+.seal-controls fieldset { margin:0; padding:0; border:none; min-width:0; display:flex }
+.seal-controls legend { margin:0 0 4px; padding:0 }
+.seal-controls fieldset label { flex:1; position:relative; cursor:pointer }
+.seal-controls input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer }
+.seal-controls fieldset span {
+  background:var(--tm-bg); color:var(--tm-purple-deep); display:grid; place-items:center;
+  border-radius:6px 0 0 6px; min-height:44px;
+}
+.seal-controls label+label span { border-radius:0 6px 6px 0 }
+.seal-controls input:checked+span { color:white; background:var(--tm-purple) }
+.seal-controls input:focus-visible+span { outline:2px solid var(--tm-purple-deep); outline-offset:2px }
+.impressions { margin-top:24px }
+.impressions figure { margin:0; text-align:center }
+.impressions figure+figure { border-left:1px solid var(--tm-line) }
+.impressions img { display:block; width:85%; max-width:190px; height:auto; margin:auto }
+.impressions figcaption { margin-top:10px }
+.installed { margin:26px 0; display:grid; grid-template-columns:repeat(3,1fr); gap:12px 32px }
+.installed h2 { grid-column:1 / -1 }
+.installed h3 { margin:0; color:var(--tm-purple-deep); font-size:16px }
+.installed p { font-size:15px; margin:6px 0 0 }
+@media (max-width:840px) {
+  #seals,.installed { grid-template-columns:1fr }
+  .seal-proof { grid-area:auto; margin:20px 0 8px; width:100%; max-width:520px; justify-self:center }
+}
+@media (max-width:520px) {
+  .appbar .shortcuts:first-of-type { display:none }
+  .seal-controls { grid-template-columns:1fr; gap:10px }
+  .impressions { gap:0; font-size:13px }
+  #seals { padding:16px }
+}

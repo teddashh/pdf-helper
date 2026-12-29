@@ -15,6 +15,10 @@
     }
   },
   "roles": {
+    "doc_ask": {
+      "provider": "openai",
+      "model": "gpt-4o"
+    },
     "translate": {
       "provider": "openai",
       "model": "gpt-4o"

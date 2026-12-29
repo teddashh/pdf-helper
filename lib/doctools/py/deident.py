@@ -17,6 +17,7 @@ import re
 from collections import Counter
 
 import pymupdf as fitz
+from _batch import batch
 from _pdfutil import (
     describe,
     discard_redacted_thumbnails,
@@ -421,12 +422,16 @@ def op_document(payload, out_dir):
     if preserve:
         raise WorkerError("unknown or outdated preview code, preview the current files again", "bad_options")
 
+    return {"files": files, "report": _document_report(len(items), preview, rules, counts, audit, locations)}
+
+
+def _document_report(count, preview, rules, counts, audit, locations):
     rows = [
         [_t("Matches", "偵測筆數") if preview else _t("Items redacted", "已塗銷筆數"), str(sum(counts.values()))],
         [_t("Places on the page", "頁面位置數"), str(audit["places"])],
     ]
-    if len(items) > 1:
-        rows.insert(0, [_t("Files inspected", "檢查檔案數") if preview else _t("Files redacted", "已處理檔案數"), str(len(items))])
+    if count > 1:
+        rows.insert(0, [_t("Files inspected", "檢查檔案數") if preview else _t("Files redacted", "已處理檔案數"), str(count)])
     checks = [
         [_t("Source pages checked", "原稿已檢查頁數"), str(audit["checked"])],
         [_t("Pages outside selection", "未選取頁數"), str(audit["outside"])],
@@ -461,7 +466,7 @@ def op_document(payload, out_dir):
             "請縮小頁面範圍，檢視其餘偵測項目。",
         )})
     privacy = {key: audit[key] for key in ("images", "empty", "outside", "remaining", "places")}
-    return {"files": files, "report": {"sections": sections, "privacy": privacy}}
+    return {"sections": sections, "privacy": privacy}
 
 
 def _redact(item, out_dir, options, rules, style, counts, audit, locations, preserve, position, of):
@@ -476,7 +481,7 @@ def _redact(item, out_dir, options, rules, style, counts, audit, locations, pres
         audit["outside"] += len(doc) - len(indices)
         redacted = set()
         for count, index in enumerate(indices):
-            progress(int((position - 1 + count / len(indices)) / of * 90), f"page {index + 1}")
+            progress(int(count / len(indices) * 90), f"page {index + 1}")
             page = doc[index]
             text = page.get_text()
             audit["empty"] += not text.strip()
@@ -531,6 +536,54 @@ def _redact(item, out_dir, options, rules, style, counts, audit, locations, pres
     return path
 
 
+def _batch(payload, out_dir, items):
+    options = payload.get("options") or {}
+    rules, style = _chosen(options), _style(options)
+    preview = options.get("preview", False)
+    preserve = set(options.get("preserve") or [])
+    if preview and preserve:
+        raise WorkerError("preview the current document before keeping matches", "bad_options")
+
+    def transform(request, folder):
+        item, = request["inputs"]
+        if str(item.get("kind")).lower() != "pdf":
+            return op_text({**request, "options": {**request["options"], "preserve": []}}, folder)
+        # Keep the original file number even when earlier files failed. Match
+        # codes depend on it, and duplicate uploads must remain distinguishable.
+        counts, audit, locations = Counter(), Counter(), []
+        remaining = preserve.copy()
+        path = _redact(item, folder, request["options"], rules, style, counts, audit,
+                       locations, remaining, request["position"], len(items))
+        return {"files": [describe(path)] if path else [], "counts": counts, "audit": audit,
+                "locations": locations, "kept": preserve - remaining}
+
+    def finish(results):
+        counts, audit, locations = Counter(), Counter(), []
+        text_sections = []
+        documents = 0
+        for position, result in results.items():
+            if "counts" not in result:
+                for section in result["report"]["sections"]:
+                    section["title"] = {k: f"#{position} · {v}" for k, v in section["title"].items()}
+                    text_sections.append(section)
+                continue
+            documents += 1
+            counts.update(result["counts"])
+            audit.update(result["audit"])
+            locations.extend(result["locations"])
+            preserve.difference_update(result["kept"])
+        if preserve:
+            raise WorkerError("unknown or outdated preview code, preview the current files again", "bad_options")
+        report = {"sections": []}
+        if documents:
+            audit["truncated"] |= len(locations) > 500
+            report = _document_report(documents, preview, rules, counts, audit, locations[:500])
+        report["sections"].extend(text_sections)
+        return report
+
+    return batch(payload, out_dir, items, transform, "masked.zip", preview=preview, finish=finish)
+
+
 def op_run(payload, out_dir):
     """De-identify whatever was dropped in, PDF or text.
 
@@ -540,13 +593,9 @@ def op_run(payload, out_dir):
     items = payload.get("inputs") or []
     if not isinstance(items, list) or not items:
         raise WorkerError("no input files", "no_input")
-    kinds = {"document" if str(item.get("kind") or "").lower() == "pdf" else "text" for item in items}
-    if len(kinds) > 1:
-        raise WorkerError(
-            "these are PDFs and text files together; run each sort on its own",
-            "mixed_input",
-        )
-    return OPS[kinds.pop()](payload, out_dir)
+    if len(items) > 1:
+        return _batch(payload, out_dir, items)
+    return (op_document if str(items[0].get("kind")).lower() == "pdf" else op_text)(payload, out_dir)
 
 
 OPS = {"text": op_text, "document": op_document, "run": op_run}
