@@ -80,7 +80,7 @@ async function checkSite() {
       for (const locale of ["en", "zh-Hant"]) {
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
-        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.5.0"]');
+        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.6.0"]');
         assert.equal(await source.textContent(), locale === "en" ? "Source code · AGPL-3.0" : "原始碼 · AGPL-3.0");
         assert.equal(await page.locator("article").count(), TOOLS.length);
         assert.equal(await page.locator("#ps-layout option").count(),25);
@@ -99,6 +99,15 @@ async function checkSite() {
           await page.screenshot({ path: `${process.env.SCREENSHOTS}/site-${width}-${locale}.png` });
         }
         await checkSeals(page, locale, width);
+        if (width===390 || width===1440) {
+          await page.click("#custom-seal");
+          await page.waitForSelector("#mk-save:enabled");
+          assert.equal(await page.inputValue("#mk-font"), "zhimang");
+          assert.equal(await page.inputValue("#mk-shape"), "round");
+          assert.equal(await page.inputValue("#mk-text"), "春日平安");
+          assert(await page.locator("#maker").evaluate(el=>el.scrollWidth<=el.clientWidth));
+          await page.click("#mk-close");
+        }
         await page.click("#wf-open");
         await page.selectOption("#wf-preset","fold");
         for (let i=0;i<2;i++) await page.click("#wf-add");

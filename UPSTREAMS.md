@@ -16,9 +16,9 @@ Runtime review on 2026-12-26. PDF privacy follow-up on 2026-12-29. The runtime u
 
 PyMuPDF identifies its licensing options in [the upstream project](https://github.com/pymupdf/PyMuPDF#license-and-copyright) and [Artifex licensing information](https://artifex.com/licensing/). Check the applicable dependency terms before redistribution or network deployment. No commercial license or service access is bundled here.
 
-## Installed seal and signature fonts
+## Seal and signature fonts
 
-The [four bundled fonts](lib/doctools/fonts/) are used locally by the [stamp worker](lib/doctools/py/_marks.py). All four ship with the SIL Open Font License 1.1. Keep each copyright and license notice with its font. ChenYuluoyan reserves the names 辰宇落雁 and Chenyuluoyan. The following hashes cover the TTF files, with version numbers from the fonts’ name tables.
+The [four bundled fonts](lib/doctools/fonts/) are shared by the [stamp worker](lib/doctools/py/_marks.py) and [browser renderer](public/studio/impression.mjs). The Pages build copies the unmodified fonts and licenses into `studio/fonts/`. Studio loads only the selected font from its own origin, checks the Unicode mapping and renders locally. No remote font service is used. All four ship with the SIL Open Font License 1.1. Keep each copyright and license notice with its font. ChenYuluoyan reserves the names 辰宇落雁 and Chenyuluoyan. The following hashes cover the TTF files, with version numbers from the fonts’ name tables.
 
 | Font and source | Notice | SHA-256 |
 |---|---|---|
