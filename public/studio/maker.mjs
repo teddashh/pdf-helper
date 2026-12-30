@@ -1,3 +1,4 @@
+import {typefaces,showCoverage} from "./typefaces.mjs";
 import {renderImpression,loadFont} from "./impression.mjs";
 import {makeRaster} from "./imprint.mjs";
 
@@ -30,7 +31,9 @@ function dated(source,label,ratio,color){
   return canvas;
 }
 
-export function openMaker(root,ui,download,target,place,initial=null,openPdf=null){
+export async function openMaker(root,ui,download,target,place,initial=null,openPdf=null){
+  const faces=await typefaces();
+  if(root.querySelector("dialog[open]")) return;
   const dialog=document.createElement("dialog");
   dialog.id="maker";
   dialog.setAttribute("aria-labelledby","mk-title");
@@ -46,7 +49,8 @@ export function openMaker(root,ui,download,target,place,initial=null,openPdf=nul
       <div class="mk-fields">
         <div id="mk-letters">
           <label><span id="mk-caption"></span><input id="mk-text" type="text" class="input" spellcheck="false" autocomplete="off" maxlength="64"></label>
-          ${choice("font","Typeface","字型",[["wenkai","LXGW WenKai TC","霞鶩文楷 TC"],["chenyu","ChenYuluoyan","辰宇落雁體"],["mashan","Ma Shan Zheng","馬善政毛筆楷書"],["zhimang","Zhi Mang Xing","志莽行書"]])}
+          ${choice("font","Typeface","字型",faces.map(f=>[f.value,f.en,f.zh]))}
+          <small id="mk-coverage" aria-live="polite" hidden></small>
         </div>
         <div id="mk-seal" class="mk-grid">
           ${choice("shape","Shape","形狀",[["square","Square","方章"],["round","Round","圓章"]])}
@@ -184,7 +188,10 @@ export function openMaker(root,ui,download,target,place,initial=null,openPdf=nul
       }
     },210);
   }
+  const preferred={seal:initial?.font||"shuowen",type:"wenkai"};
   function switchTo(next){
+    if(kind!=="draw") preferred[kind]=get("font").value;
+    if(next!=="draw") get("font").value=preferred[next];
     if(kind!=="draw") texts[kind]=get("text").value;
     kind=next;
     for(const item of tabs) item.setAttribute("aria-pressed",String(item.getAttribute("value")===kind));
@@ -194,6 +201,7 @@ export function openMaker(root,ui,download,target,place,initial=null,openPdf=nul
     get("caption").textContent=kind==="seal"?ui("Seal text · 1–4 characters","印文・1 至 4 字"):ui("Name · typed, up to 32 characters","姓名・字型簽名，最多 32 字");
     get("text").placeholder=kind==="seal"?"春日平安":ui("Your name","請輸入姓名");
     get("text").value=texts[kind]||"";
+    get("font").dispatchEvent(new Event("change"));
     update();
   }
   dialog.onclose=()=>{
@@ -236,6 +244,8 @@ export function openMaker(root,ui,download,target,place,initial=null,openPdf=nul
     get("shape").value=initial.shape;
     get("text").value=initial.text;
   }
+  get("font").value=preferred.seal;
+  void showCoverage(get("font"),get("text"),get("coverage"),ui);
   dialog.showModal();
   switchTo("seal");
   get("text").focus();

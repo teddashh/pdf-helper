@@ -25,7 +25,7 @@ async function run(){
       page.on("request",r=>{
         if(r.url().startsWith("blob:")||r.url().startsWith("data:")) return;
         if(r.method()!=="GET"||new URL(r.url()).origin!==new URL(url).origin) errors.push(r.method()+" "+r.url());
-        if(r.url().includes("/studio/fonts/")) fonts.push(r.url());
+        if(r.url().endsWith(".ttf")) fonts.push(r.url());
       });
       const download=async id=>{
         const pending=page.waitForEvent("download");
@@ -36,13 +36,15 @@ async function run(){
       await page.waitForSelector(".sheet canvas[data-painted]");
       if(width===320) await page.click("#lang");
       await page.click("#ps-seal");
+      await page.waitForSelector("#mk-font");
+      assert.equal(await page.inputValue("#mk-font"),"shuowen");
       assert.equal(fonts.length,0);
       // Pause after the first character, then edit again while the font is in flight.
       /** @type {() => void} */
       let resume;
       const gate=new Promise(resolve=>{resume=()=>resolve(true);});
-      await page.route("**/studio/fonts/*",async route=>{await gate;await route.continue();});
-      const fetched=page.waitForRequest("**/studio/fonts/*");
+      await page.route("**/studio/fonts/*.ttf",async route=>{await gate;await route.continue();});
+      const fetched=page.waitForRequest("**/studio/fonts/*.ttf");
       await page.fill("#mk-text","春");
       await fetched;
       await page.fill("#mk-text","🛸");
@@ -57,6 +59,9 @@ async function run(){
       await page.selectOption("#mk-format","roc");
       await page.waitForSelector("#mk-save:enabled");
       assert.equal(fonts.length,1);
+      assert.match(await page.textContent("#mk-coverage"),/7 (of|\/) 10/);
+      assert.match(await page.textContent("#mk-font option[value=jingfeng]"),/陳/);
+      assert.doesNotMatch(await page.textContent("#mk-font option[value=shuowen]"),/陳/);
       assert(await page.locator("#maker").evaluate(el=>el.scrollWidth<=el.clientWidth));
       const image=await download("#mk-save");
       execFileSync("python3",["-c",`

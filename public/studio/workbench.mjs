@@ -749,7 +749,7 @@ async function mount() {
       const {openMaker}=await import("./maker.mjs");
       if(busy || root.querySelector("dialog[open]")) return;
       const destination=()=>({count:plan.pages.length,page:(plan.selection[0]??0)+1,sample});
-      openMaker(root,ui,download,destination(),(mark,at)=>{
+      await openMaker(root,ui,download,destination(),(mark,at)=>{
         if(busy || !plan.pages[at]) return explain(Error("page"));
         choose(at,false,false);
         annotate(mark);

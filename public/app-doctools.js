@@ -213,6 +213,17 @@
       .filter((o) => visible(o, values))
       .map((option) => fieldHtml(option, values))
       .join("");
+    if (["seal-generate", "sign-type"].includes(current?.id)) {
+      const picker=$("opt-font"), text=$("opt-text");
+      const hint=document.createElement("small");
+      hint.className="hint";
+      hint.id="font-coverage";
+      hint.setAttribute("aria-live","polite");
+      picker.after(hint);
+      const moduleUrl="/studio/typefaces.mjs";
+      import(moduleUrl).then(({showCoverage})=>showCoverage(picker,text,hint,(en,zh)=>lang()==="zh"?zh:en))
+        .catch(()=>{hint.textContent=lang()==="zh"?"製作時會逐字檢查。":"Coverage will be checked when rendering.";});
+    }
     const date = $("opt-dateMark");
     if (date) {
       const hint = document.createElement("small");
