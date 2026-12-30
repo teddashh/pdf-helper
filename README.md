@@ -24,6 +24,17 @@ For an **Image-only copy**, choose a range, rotate or annotate the pages, then p
 
 Your PDF, text and strokes stay in this browser. The first use of a typeface fetches its font from the same site. Missing characters are listed with their Unicode values. Drawing requires no font. Keep the full-resolution PNG for reuse. Projects store a bounded monochrome mask. Projects and enabled local drafts include the original documents and artwork, so keep them private.
 
+**Choose a typeface**　[Compare ten impressions](https://teddashh.github.io/pdf-helper/#seals) of 春日平安 in square and round, with red lettering or transparent cutouts. Select **Use this style** and enter a name. Seven faces can render 陳小明印. The picker flags 陳 as missing in Jingfeng. No other font fills in for missing characters.
+
+| Look | Typefaces |
+|---|---|
+| Seal script | Studio starts with Shuowen Jiezi (`shuowen`). Try LXGW Seal (`lxgwseal`) or Jingfeng Zhongshan (`jingfeng`). Check each historical form against the intended text. |
+| Legible regular script | BopoKai (`bopokai`), LXGW WenKai TC (`wenkai`) or Ma Shan Zheng (`mashan`). The installed tool and API retain WenKai as the default. |
+| Broad strokes and flared ends | Mobo Li (`mobo`) is a modern clerical interpretation drawn from stroke centerlines. |
+| Brush or signature | Bakudai (`bakudai`), ChenYuluoyan (`chenyu`) or Zhi Mang Xing (`zhimang`). |
+
+Shuowen Jiezi credit · 數位發展部，CNS11643中文標準交換碼全字庫網站，https://www.cns11643.gov.tw。 See [sources and licenses](UPSTREAMS.md#seal-and-signature-fonts).
+
 **Measurement**　In nine alternating warm Chromium pairs rendering 春日平安, reusing the ink texture reduced median rendering from 76 to 30 ms, excluding font downloads. Five pairs of PNG files matched byte for byte. Typing four characters separately on a simulated slow connection requested the same font once, down from four requests.
 
 Choose an installed tool below. Download the transparent PNG or click once to carry it into **Stamp & signature** (`pdf-stamp`) or **Straddle seal** (`pdf-seam-stamp`), then add the PDF. Use only authorized artwork and keep reusable images private.
@@ -31,7 +42,7 @@ Choose an installed tool below. Download the transparent PNG or click once to ca
 | Tool | What to do |
 |---|---|
 | [Make a seal](http://127.0.0.1:3000/apps/doctools#seal-generate) | Enter 1–4 characters. Choose a square or circle, columns or rows, and fresh or weathered ink. White letters are transparent cutouts that show the page beneath. Red letters have a red frame. |
-| [Type a signature](http://127.0.0.1:3000/apps/doctools#sign-type) | Enter a name of up to 32 characters to make a font signature. Seals and typed signatures share four bundled typefaces. Switch fonts if a character is missing. |
+| [Type a signature](http://127.0.0.1:3000/apps/doctools#sign-type) | Enter a name of up to 32 characters to make a font signature. Seals and typed signatures share ten bundled typefaces. Switch fonts if a character is missing. |
 | [Draw a signature](http://127.0.0.1:3000/apps/doctools#sign-draw) | Write with a mouse, pen or finger. The tool trims the transparent margins. |
 
 For `陳小明印`, columns read down from the right (top row `明陳`, bottom row `印小`). Rows read from the left (`陳小` above `明印`). Set pages, position and width for ordinary stamping. A straddle seal divides one image across the page edges of one PDF. Reduce pages per seal if the strips are too narrow.
@@ -245,7 +256,7 @@ npm run site:check
 python scripts/benchmark_merge.py
 ```
 
-Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.6.0) for the test counts. The benchmarks below were recorded for version 1.2.0.
+Independent checks reopen the PDF, verify navigation and the 24 print layouts, and compare annotated pixels on a rotated duplicate. Browser tests exercise project restoration, QR packet splitting and real downloads at mobile and desktop widths. See the [release](https://github.com/teddashh/pdf-helper/releases/tag/v1.6.1) for the test counts. The benchmarks below were recorded for version 1.2.0.
 
 The two-part scan and print check exercised all nine operations with two uploads, seven server-side handoffs and nine approvals. Downloads matched approved previews byte for byte. Twelve concurrent submissions covered cancellation, a process restart and exact retrieval of a completed PDF.
 
@@ -278,6 +289,6 @@ node scripts/benchmark_studio.js "$search_base" --search
 
 ## License and source
 
-The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.6.0 source](https://github.com/teddashh/pdf-helper/tree/v1.6.0), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
+The original PDF Helper code in this repository is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Download the [v1.6.1 source](https://github.com/teddashh/pdf-helper/tree/v1.6.1), including build scripts and dependency locks. The local tools and the static demo link to that source. When deploying a modified version, update those links to offer the corresponding source of your version.
 
 Bundled third-party software, fonts and data retain their own licenses. See [third-party notices](UPSTREAMS.md) and the license files distributed with each resource. The license above does not apply to documents you process.
