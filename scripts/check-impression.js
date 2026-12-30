@@ -22,7 +22,7 @@ async function checkImpression() {
     page.on("request", req => urls.push(req.method() + " " + req.url().slice(base.length)));
     await page.goto(base);
     const render = await page.evaluateHandle(async url => (await import(url)).renderImpression, "/studio/impression.mjs");
-    assert.deepEqual(urls, ["GET /", "GET /studio/impression.mjs"]);
+    assert.deepEqual(urls, ["GET /", "GET /studio/impression.mjs", "GET /studio/typefaces.mjs"]);
     const failure = options => render.evaluate(async (render, options) => {
       try { await render(options); }
       catch (err) { return err.message; }
@@ -30,7 +30,8 @@ async function checkImpression() {
     for (const text of ["", "王 明", "12345"]) assert.match(await failure({text}), /1.*4/);
     assert.match(await failure({text:"Q".repeat(33), kind:"type"}), /32/);
     assert.match(await failure({text:"春", font:"invalid"}), /font/i);
-    assert.equal(urls.length, 2);
+    assert.equal(urls.length, 4);
+    assert.equal(urls[3],"GET /studio/fonts/faces.json");
 
     await page.route("**/fonts/*.ttf", route => route.abort(), { times: 1 });
     assert.match(await failure({text:"春"}), /font/i);
@@ -74,9 +75,19 @@ async function checkImpression() {
       assert.match(await failure({text:"💡",font}), /缺字.*💡.*U\+1F4A1/);
     }
     assert.match(await failure({text:"陳𠮷陳",font:"zhimang"}), /陳.*U\+9673.*𠮷.*U\+20BB7/);
-    assert.equal(urls.length, 7);
-    for (const url of urls.slice(2)) assert.match(url, /^GET \/studio\/fonts\/[\w.-]+\.ttf$/);
-    console.log("All four browser fonts verified, including glyph checks, local-only rendering, transparent PNGs and retry.");
+    const samples = new Set();
+    for (const font of ["shuowen","lxgwseal","jingfeng","bopokai","mobo","bakudai"]) {
+      const sample = await inspect({text:"春日平安",font,style:"red"});
+      assert(sample.clear && sample.ink > 1000, font);
+      samples.add(sample.hash.join(","));
+    }
+    assert.equal(samples.size, 6);
+    assert.match(await failure({text:"丫印",font:"shuowen"}), /丫.*U\+4E2B/);
+    assert.match(await failure({text:"陳",font:"jingfeng"}), /陳.*U\+9673/);
+    assert.match(await failure({kind:"type",text:"王ﬁ",font:"bakudai"}), /ﬁ.*U\+FB01/);
+    assert.equal(urls.length, 15);
+    for (const url of urls.slice(4)) assert.match(url, /^GET \/studio\/fonts\/[\w.-]+\.ttf$/);
+    console.log("All ten browser fonts verified, including glyph checks, local-only rendering, transparent PNGs and retry.");
   } finally {
     await browser.close();
     server.close();

@@ -1,5 +1,6 @@
 """Offline artwork for the stamp worker. A date travels with the ink as pixels."""
 
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -9,12 +10,8 @@ from _worker import WorkerError
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1] / "fonts"
-FONTS = {
-    "wenkai": ROOT / "LXGWWenKaiTC-Medium.ttf",
-    "chenyu": ROOT / "ChenYuluoyan-2.0-Thin.ttf",
-    "mashan": ROOT / "MaShanZheng-Regular.ttf",
-    "zhimang": ROOT / "ZhiMangXing-Regular.ttf",
-}
+FACES = {entry["value"]: entry for entry in json.loads((ROOT / "faces.json").read_text(encoding="utf-8"))}
+FONTS = {key: ROOT / entry["file"] for key, entry in FACES.items()}
 VERMILION = (188, 36, 23)
 PEN = (28, 36, 51)
 
@@ -61,11 +58,13 @@ def with_date(image, label, options):
 
 
 def _letters(text, key):
-    if key not in FONTS:
+    if not isinstance(key, str) or key not in FONTS:
         raise WorkerError("Unknown font / 請選擇字型", "bad_options")
     path = FONTS[key]
     face = fitz.Font(fontfile=str(path))
-    missing = [c for c in dict.fromkeys(text) if not face.has_glyph(ord(c), fallback=False)]
+    # A few historical code points have cmap entries but no visible contours.
+    blank = FACES[key].get("blank", "")
+    missing = [c for c in dict.fromkeys(text) if c in blank or not face.has_glyph(ord(c), fallback=False)]
     if missing:
         names = "、".join(f"{c!s} (U+{ord(c):04X})" if c.isprintable() else f"U+{ord(c):04X}" for c in missing)
         raise WorkerError(f"Missing glyphs / 此字型缺字：{names}。請改選字型 / Choose another font.", "missing_glyph")

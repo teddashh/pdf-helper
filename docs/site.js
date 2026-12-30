@@ -1,5 +1,31 @@
 import {bookletPairs} from "./studio/plan.mjs";
 const byId = id => document.getElementById(id);
+// Reuse the square samples for the picker, independent of the current shape.
+// Build before gathering translated labels so switching language keeps focus.
+const facePicker = byId("seal-face");
+const samples = document.createElement("div");
+samples.className = "seal-faces";
+samples.setAttribute("role", "group");
+samples.setAttribute("aria-labelledby", "seal-heading");
+for (const option of facePicker.options) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.value = option.value;
+  button.setAttribute("aria-pressed", String(option.selected));
+  const image = document.createElement("img");
+  image.src = `seals/${option.value}-square-red.webp`;
+  image.alt = "";
+  const label = document.createElement("span");
+  label.textContent = option.textContent.split(" · ").at(-1);
+  label.dataset.zh = option.dataset.zh.split("・").at(-1);
+  button.append(image, label);
+  button.onclick = () => {
+    facePicker.value = option.value;
+    compareSeals();
+  };
+  samples.append(button);
+}
+document.querySelector(".seal-actions").before(samples);
 const labels = [...document.querySelectorAll(".appbar [data-zh], .wrap [data-zh]")];
 for (const label of labels) label.dataset.en = label.textContent;
 let lang = navigator.language.startsWith("zh") ? "zh" : "en";
@@ -58,9 +84,9 @@ fetch("catalogue.json").then(r => r.json()).then(data => {
 render();
 
 // These are fixed, downsampled impressions from the installed seal generator.
-// Only load the chosen pair. Switching languages preserves both settings.
 function compareSeals() {
-  const face = byId("seal-face").value;
+  const face = facePicker.value;
+  for (const button of samples.children) button.setAttribute("aria-pressed", String(button.value === face));
   const shape = document.querySelector('input[name="seal-shape"]:checked').value;
   const images = document.querySelectorAll(".impressions img");
   images[0].src = `seals/${face}-${shape}-white.webp`;

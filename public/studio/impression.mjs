@@ -1,10 +1,4 @@
-// Use the same four local fonts, canvas size and character cells as _marks.py.
-const faces = new Map([
-  ["wenkai", "LXGWWenKaiTC-Medium.ttf"],
-  ["chenyu", "ChenYuluoyan-2.0-Thin.ttf"],
-  ["mashan", "MaShanZheng-Regular.ttf"],
-  ["zhimang", "ZhiMangXing-Regular.ttf"]
-]);
+import {typefaces} from "./typefaces.mjs";
 const loaded = new Map();
 
 // A canvas silently substitutes other fonts, even when FontFace.load succeeds.
@@ -65,7 +59,8 @@ function coverage(buffer) {
 }
 
 export async function loadFont(key, signal) {
-  const file = faces.get(key);
+  const entry=(await typefaces()).find(item=>item.value===key);
+  const file=entry?.file;
   if (!file) throw Error("Unknown font / 請選擇字型");
   if (loaded.has(key)) return loaded.get(key);
   try {
@@ -75,7 +70,8 @@ export async function loadFont(key, signal) {
     const face = await new FontFace("StudioMark-" + key, bytes).load();
     signal?.throwIfAborted();
     if (!loaded.has(key)) {
-      loaded.set(key, {family:face.family, has:coverage(bytes)});
+      const mapped=coverage(bytes);
+      loaded.set(key, {family:face.family, has:code=>mapped(code) && !entry.blank?.includes(String.fromCodePoint(code))});
       document.fonts.add(face);
     }
     return loaded.get(key);

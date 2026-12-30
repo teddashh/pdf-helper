@@ -51,7 +51,14 @@ async function checkMarks() {
         await page.locator("signature-pad button").first().click();
       } else {
         await page.fill("#opt-text", id === "sign-type" ? "王小明" : "張小明印");
-        if (id === "seal-generate") await page.selectOption("#opt-shape", "round");
+        if (id === "seal-generate") {
+          assert.equal(await page.inputValue("#opt-font"), "wenkai");
+          await page.waitForFunction(()=>globalThis.document.querySelector("#opt-font option[value=jingfeng]").textContent.includes("張"));
+          assert.match(await page.textContent("#font-coverage"), /7 (of|\/) 10/);
+          await page.selectOption("#opt-font","shuowen");
+          await page.selectOption("#opt-shape","round");
+          assert.equal(await page.inputValue("#opt-font"),"shuowen");
+        }
         else await page.selectOption("#opt-font", "zhimang");
       }
       await page.selectOption("#opt-dateMark","datetime");

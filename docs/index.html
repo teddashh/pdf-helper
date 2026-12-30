@@ -27,18 +27,15 @@
     <div class="wrap">
     <section id="seals" class="card" aria-labelledby="seal-heading">
       <div class="seal-copy">
-        <strong data-zh="1.6.0 版 · 靜態範例">1.6.0 · Static samples</strong>
-        <h2 id="seal-heading" data-zh="同一段印文，兩種刻法">One seal, two carving styles</h2>
-        <p data-zh="印文「春日平安」由右至左直排。換個字型或形狀，比較白文和朱文的筆畫與留白。">Read 春日平安 down the right column, then the left. Switch the typeface or shape to compare the strokes and spacing.</p>
+        <strong data-zh="1.6.1 版 · 靜態範例">1.6.1 · Static samples</strong>
+        <h2 id="seal-heading" data-zh="十款字型，兩種刻法">Ten typefaces, two carving styles</h2>
+        <p data-zh="印文「春日平安」由右至左直排。點選下方印樣，比較篆書、楷書、隸意。古今字形有別，請核對印文。">Read 春日平安 down the right column, then the left. Pick a sample below to compare seal, regular and clerical styles. Check historical forms before stamping.</p>
       </div>
       <div class="seal-proof">
         <div class="seal-controls">
           <label><span data-zh="字型">Typeface</span>
             <select id="seal-face" class="input">
-              <option value="wenkai" data-zh="霞鶩文楷 TC">LXGW WenKai TC</option>
-              <option value="chenyu" data-zh="辰宇落雁體">ChenYuluoyan</option>
-              <option value="mashan" data-zh="馬善政毛筆楷書">Ma Shan Zheng</option>
-              <option value="zhimang" data-zh="志莽行書">Zhi Mang Xing</option>
+              <!-- seal-typefaces -->
             </select>
           </label>
           <fieldset>
@@ -49,17 +46,17 @@
         </div>
         <div class="impressions">
           <figure>
-            <img width="320" height="320" src="seals/wenkai-square-white.webp" alt="春日平安">
+            <img width="320" height="320" src="seals/shuowen-square-white.webp" alt="春日平安">
             <figcaption data-zh="白文 · 紅底留白">White cutouts</figcaption>
           </figure>
           <figure>
-            <img width="320" height="320" src="seals/wenkai-square-red.webp" alt="春日平安">
+            <img width="320" height="320" src="seals/shuowen-square-red.webp" alt="春日平安">
             <figcaption data-zh="朱文 · 紅字紅框">Red lettering</figcaption>
           </figure>
         </div>
       </div>
       <div class="seal-actions">
-        <p data-zh="先比對範例，再輸入自己的印文，或切換到字型簽名與手寫簽名。可加上日期標記、下載透明底 PNG，或拖曳到 PDF 上。文字與文件留在瀏覽器。">Try your own text with this style, or type or draw a signature. Add a Date mark, save a transparent PNG or drag it into place on a PDF. Your text and document stay in this browser.</p>
+        <p data-zh="輸入自己的印文，選單會標出每款字型缺少的字。可加上日期標記、下載透明底 PNG，或拖曳到 PDF 上。文字與文件留在瀏覽器。">Try your own text. The menu lists missing characters for each typeface. Add a Date mark, save a transparent PNG or drag it into place on a PDF. Your text and document stay in this browser.</p>
         <button class="btn" id="custom-seal" data-zh="用此款式製章">Use this style</button>
         <a class="btn" id="install" href="https://github.com/teddashh/pdf-helper#installation" data-zh="安裝本機版">Install locally</a>
         <a class="tool-jump" href="#catalogue" data-zh="瀏覽全部 46 個工具">Browse all 46 tools</a>
@@ -162,11 +159,12 @@
       <p id="empty" hidden data-zh="沒有符合的工具，請試試其他關鍵字。">No matching tools. Try a different search.</p>
       <div id="results"></div>
     </section>
+    <p class="font-source"><a href="studio/fonts/EBAS-NOTICE.txt" data-zh="《說文解字》字型來源">Shuowen Jiezi attribution</a> · 數位發展部，CNS11643中文標準交換碼全字庫網站，https://www.cns11643.gov.tw。</p>
     <footer>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.md">English</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/README.zh-TW.md">繁體中文</a>
       <a href="https://github.com/teddashh/pdf-helper/blob/main/UPSTREAMS.md" data-zh="上游紀錄">Upstreams</a>
-      <a href="https://github.com/teddashh/pdf-helper/tree/v1.6.0" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
+      <a href="https://github.com/teddashh/pdf-helper/tree/v1.6.1" data-zh="原始碼 · AGPL-3.0">Source code · AGPL-3.0</a>
     </footer>
     </div>
   </main>

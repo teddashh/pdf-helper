@@ -18,7 +18,7 @@ PyMuPDF identifies its licensing options in [the upstream project](https://githu
 
 ## Seal and signature fonts
 
-The [four bundled fonts](lib/doctools/fonts/) are shared by the [stamp worker](lib/doctools/py/_marks.py) and [browser renderer](public/studio/impression.mjs). The Pages build copies the unmodified fonts and licenses into `studio/fonts/`. Studio loads only the selected font from its own origin, checks the Unicode mapping and renders locally. No remote font service is used. All four ship with the SIL Open Font License 1.1. Keep each copyright and license notice with its font. ChenYuluoyan reserves the names 辰宇落雁 and Chenyuluoyan. The following hashes cover the TTF files, with version numbers from the fonts’ name tables.
+The [ten bundled fonts](lib/doctools/fonts/) are shared by the [stamp worker](lib/doctools/py/_marks.py) and [browser renderer](public/studio/impression.mjs). The Pages build copies the unmodified fonts and licenses into `studio/fonts/`. Studio loads only the selected font from its own origin, checks the Unicode mapping and renders locally. No remote font service is used. OFL refers to the SIL Open Font License 1.1. Keep each copyright and license notice with its font. ChenYuluoyan reserves the names 辰宇落雁 and Chenyuluoyan. The following hashes cover the TTF files, with release and internal versions identified where they differ.
 
 | Font and source | Notice | SHA-256 |
 |---|---|---|
@@ -26,6 +26,18 @@ The [four bundled fonts](lib/doctools/fonts/) are shared by the [stamp worker](l
 | [ChenYuluoyan 2.0 Thin](https://github.com/Chenyu-otf/chenyuluoyan_thin/releases/tag/v2.0), internal version 2.100 | [OFL](lib/doctools/fonts/ChenYuluoyan-OFL.txt) | `1289e42a6d1ec995d0cb23aee89efc69fc95749fbd54a610057a3e992dc453db` |
 | [Ma Shan Zheng Regular 2.003](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/mashanzheng) | [OFL](lib/doctools/fonts/MaShanZheng-OFL.txt) | `6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb` |
 | [Zhi Mang Xing Regular 2.001](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/zhimangxing) | [OFL](lib/doctools/fonts/ZhiMangXing-OFL.txt) | `644e0cae9b40f0b10ab729a01bd32032e3973bac22be3dccae01bf6ae7fde969` |
+| [CNS11643 Shuowen Jiezi 001.000](https://www.cns11643.gov.tw/downloadList.jsp?ID=2&ID2=20) | [OGDL 1.0 and OFL 1.1](lib/doctools/fonts/EBAS-NOTICE.txt) | `e8501dc9747190936a222576c9b0b6f918ff335afa5696c3fda3acba1a9574e2` |
+| [LXGW Seal v0.001-alpha.10.8](https://github.com/lxgw/LxgwSeal/releases/tag/v0.001-alpha.10.8) | [OFL](lib/doctools/fonts/LxgwSeal-OFL.txt) | `06100c9d0afd79612dc0cf7ef8ddef997cce4ec22bf7d93f7cf238ca08bac29e` |
+| [Jingfeng Zhongshan V3.5 (internal 2.0)](https://github.com/SuperMate-Ai/JFZSKSealScript/releases/tag/V3.5) | [OFL](lib/doctools/fonts/JFZSKSealScript-OFL.txt) | `e54e442249c9f9d3423c32346ce68dc0fa2abc28b8707768217b40127b8882b5` |
+| [BopoKai 1.100, BopoDoc v1.5.0](https://github.com/cutecave/bopodoc-font/releases/tag/v1.5.0) | [OFL](lib/doctools/fonts/BopoKai-OFL.txt) | `38c512b307071681a081390b615a23daf450b70592f04cb31f9f83959c2d2a9f` |
+| [Mobo Li · Make Me a Hanzi](https://github.com/skishore/makemeahanzi/tree/00a40192cc20ebf7d44fcd2978fba3a72cee798a) | [Arphic Public License 1999](lib/doctools/fonts/ARPHICPL.TXT) | `11fca673ffc375b755073cabbdcc8648ce48b15fe269dc7fe12a3f69ab601600` |
+| [Bakudai 1.48](https://github.com/max32002/bakudaifont/tree/f1eb195cfd665d95311f2fd720068ef5b1cf6115) | [OFL](lib/doctools/fonts/Bakudai-OFL.txt) | `19fad0c294f3d3013bdee7471cd5e79015ee7a03acb2c47d9955937fc3dc8e4e` |
+
+數位發展部，CNS11643中文標準交換碼全字庫網站，https://www.cns11643.gov.tw。 See [CNS11643 terms](https://www.cns11643.gov.tw/pageView.jsp?ID=59&la=0&lang=tw). The original Shuowen font is unchanged. Its historical forms have incomplete Unicode correspondence. The [manifest](lib/doctools/fonts/faces.json) excludes mapped characters with empty outlines from the local index and both renderers. The [100-surname sample](test/doctools-marks.test.js) covers 94 names in Shuowen, 47 in Jingfeng, 17 in LXGW Seal and 100 each in BopoKai, WenKai, Mobo Li, Bakudai and ChenYuluoyan. These results apply to this sample only.
+
+Mobo Li is a new interpretation of clerical strokes dated 2026-12-29. It uses only the stroke medians in [graphics.txt](https://github.com/skishore/makemeahanzi/blob/00a40192cc20ebf7d44fcd2978fba3a72cee798a/graphics.txt), derived from Arphic PL KaitiM GB and UKai. Retain [the source notice](lib/doctools/fonts/MoboLi-COPYING.txt) and the unmodified license with the font. The generator builds new contours, stroke terminals and a composite 鄺. The dictionary is unused.
+
+To reproduce the TTF, put the pinned graphics.txt in a scratch directory. With Python 3.13, [fontTools 4.69.1](https://github.com/fonttools/fonttools/blob/main/LICENSE) and [pyclipper 1.4.0](https://github.com/fonttools/pyclipper/blob/main/LICENSE) (both MIT, rebuild only), run [build_mobo.py](scripts/build_mobo.py) in that directory. It verifies the input digest and writes MoboLi-Regular.ttf. Run `python docs/seals/render.py` at the repository root with the normal worker dependencies to regenerate coverage.json and 40 previews.
 
 ## PDF/A-2b
 

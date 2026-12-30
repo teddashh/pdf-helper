@@ -12,7 +12,10 @@ const entries = tools.map(tool => ({
   ...bilingual(tool), id: tool.id, desc: bilingual(tool.desc),
   group: bilingual(categories.find(c => c.id === tool.category)),
 }));
-const html = fs.readFileSync("docs/index.html","utf8") + fs.readFileSync("public/studio/panel.html","utf8");
+const faceOptions = require("../lib/doctools/fonts/faces.json").map(({value,en,zh})=>
+  `<option value="${value}" data-zh="${zh}">${en}</option>`).join("\n");
+const index = fs.readFileSync("docs/index.html","utf8").replace("<!-- seal-typefaces -->", faceOptions);
+const html = index + fs.readFileSync("public/studio/panel.html","utf8");
 const labels = [...html.matchAll(/data-zh="([^"]*)">([^<]*)</g)];
 assert.equal(labels.length, html.match(/data-zh=/g).length);
 for (const [, zh, en] of labels) bilingual({ en, zh });
@@ -25,9 +28,10 @@ const proofBytes = proofs.reduce((total, name) => total + fs.statSync("docs/" + 
 assert(proofBytes <= 300 * 1024, "Keep the static seal samples under 300 KiB");
 const files = ["index.html", "site.css", "site.js", ...proofs];
 fs.mkdirSync("_site/seals", { recursive: true });
-for (const file of files) fs.copyFileSync("docs/" + file, "_site/" + file);
+fs.writeFileSync("_site/index.html",index);
+for (const file of files.slice(1)) fs.copyFileSync("docs/" + file, "_site/" + file);
 fs.cpSync("public/studio","_site/studio",{recursive:true});
-fs.cpSync("lib/doctools/fonts","_site/studio/fonts",{recursive:true});
+fs.cpSync("lib/doctools/fonts","_site/studio/fonts",{recursive:true,filter:src=>!src.endsWith(".gitattributes")});
 fs.copyFileSync("public/signature-pad.js","_site/signature-pad.js");
 const assets = fs.readdirSync("_site/studio",{recursive:true,encoding:"utf8"})
   .map(file=>"studio/"+file).filter(file => fs.statSync("_site/"+file).isFile());

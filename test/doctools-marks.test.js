@@ -142,3 +142,38 @@ with f.open(sys.argv[1]) as d:
         assert min(page.get_pixmap(clip=(530,280,595,556)).samples) < 180
 `,grouped.path);
 });
+
+test("the seal, regular and clerical faces ship in both tools with distinct rendered ink",async()=>{
+  const fonts=key=>get(key).options.find(o=>o.key==="font").choices;
+  assert.deepEqual(fonts("seal-generate"),fonts("sign-type"));
+  const digests=new Set();
+  for (const font of ["shuowen","jingfeng","lxgwseal","bopokai","bakudai","mobo"]) {
+    assert(fonts("seal-generate").some(c=>c.value===font && c.en && c.zh),font);
+    const {files:[img]}=await run("seal-generate",{text:"春日平安",font,style:"red"});
+    digests.add(py("import hashlib; im=Image.open(sys.argv[1]); assert im.getbbox(); print(hashlib.sha256(im.tobytes()).hexdigest())",img.path));
+  }
+  assert.equal(digests.size,6);
+  for(const font of ["shuowen","bopokai","bakudai","mobo"]) await run("sign-type",{text:"陳小明",font});
+  await assert.rejects(run("seal-generate",{font:"shuowen",text:"丫印"}),/丫.*U\+4E2B/);
+  await assert.rejects(run("sign-type",{font:"bakudai",text:"王ﬁ"}),/ﬁ.*U\+FB01/);
+  await assert.rejects(run("sign-type",{font:"jingfeng",text:"陳小明"}),/陳.*U\+9673/);
+});
+
+test("the local typeface index distinguishes unsupported names from covered names",()=>{
+  const index=require("../lib/doctools/fonts/coverage.json");
+  const faces=require("../lib/doctools/fonts/faces.json");
+  const names=[..."陳林黃張李王吳劉蔡楊許鄭謝郭洪邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范宋方鄧杜傅侯曹薛丁卓阮馬董溫唐藍石蔣古汪紀姚連馮歐程湯姜田白鄒萬錢巫康尤龔嚴鐘黎邵武齊蘭褚牛顧鄺常"];
+  assert.equal(new Set(names).size,100);
+  const counts={shuowen:94,lxgwseal:17,jingfeng:47,bopokai:100,wenkai:100,mashan:58,mobo:100,bakudai:100,chenyu:100,zhimang:58};
+  assert.deepEqual(Object.keys(index),faces.map(f=>f.value));
+  for (const {value,blank} of faces) {
+    function has(char) {
+      const cp=char.codePointAt(0);
+      const block=index[value][cp>>8];
+      return block && (Buffer.from(block,"base64")[(cp&255)>>3] & (1<<(cp&7)));
+    }
+    assert.equal(names.filter(has).length,counts[value],value);
+    assert.equal([...(blank||"")].filter(has).length,0,value);
+    assert([..."春日平安"].every(has),value);
+  }
+});
