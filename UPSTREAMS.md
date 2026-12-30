@@ -37,7 +37,7 @@ The [ten bundled fonts](lib/doctools/fonts/) are shared by the [stamp worker](li
 
 Mobo Li is a new interpretation of clerical strokes dated 2026-12-29. It uses only the stroke medians in [graphics.txt](https://github.com/skishore/makemeahanzi/blob/00a40192cc20ebf7d44fcd2978fba3a72cee798a/graphics.txt), derived from Arphic PL KaitiM GB and UKai. Retain [the source notice](lib/doctools/fonts/MoboLi-COPYING.txt) and the unmodified license with the font. The generator builds new contours, stroke terminals and a composite 鄺. The dictionary is unused.
 
-To reproduce the TTF, put the pinned graphics.txt in a scratch directory. With Python 3.13, [fontTools 4.69.1](https://github.com/fonttools/fonttools/blob/main/LICENSE) and [pyclipper 1.4.0](https://github.com/fonttools/pyclipper/blob/main/LICENSE) (both MIT, rebuild only), run [build_mobo.py](scripts/build_mobo.py) in that directory. It verifies the input digest and writes MoboLi-Regular.ttf. Run `python scripts/seal_proofs.py` at the repository root with the normal worker dependencies to regenerate coverage.json and 40 previews.
+To reproduce the TTF, put the pinned graphics.txt in a scratch directory. With Python 3.13, [fontTools 4.69.1](https://github.com/fonttools/fonttools/blob/main/LICENSE) and [pyclipper 1.4.0](https://github.com/fonttools/pyclipper/blob/main/LICENSE) (both MIT, rebuild only), run [build_mobo.py](scripts/build_mobo.py) in that directory. It verifies the input digest and writes MoboLi-Regular.ttf. Run `python docs/seals/render.py` at the repository root with the normal worker dependencies to regenerate coverage.json and 40 previews.
 
 ## PDF/A-2b
 
