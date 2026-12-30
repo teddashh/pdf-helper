@@ -20,7 +20,14 @@ async function checkSeals(page, locale, width) {
     assert(await page.isChecked('input[name="seal-shape"][value="round"]'));
   }
   const faces = await picker.locator("option").evaluateAll(items => items.map(item => item.value));
-  assert.equal(faces.length, 4);
+  assert.equal(faces.length, 10);
+  const buttons = page.locator(".seal-faces button");
+  assert.equal(await buttons.count(), faces.length);
+  assert.equal(await buttons.first().textContent(), english ? "Shuowen Jiezi" : "全字庫說文解字");
+  assert.deepEqual(await buttons.locator("img").evaluateAll(items => Promise.all(items.map(async image => {
+    await image.decode();
+    return image.getAttribute("src");
+  }))), faces.map(face => `seals/${face}-square-red.webp`));
   const images = page.locator(".impressions img");
   const pairs = new Set();
   async function verifyPair(face, shape) {
@@ -30,8 +37,16 @@ async function checkSeals(page, locale, width) {
       return image.getAttribute("src");
     })));
     assert.deepEqual(paths, ["white", "red"].map(style => `seals/${face}-${shape}-${style}.webp`));
+    assert.equal(await page.locator(".seal-faces [aria-pressed=true]").getAttribute("value"),face);
     pairs.add(paths.join());
   }
+  const initialShape = await page.inputValue('input[name="seal-shape"]:checked');
+  await buttons.nth(1).click();
+  assert.equal(await picker.inputValue(), faces[1]);
+  await verifyPair(faces[1], initialShape);
+  await buttons.nth(2).press("Enter");
+  assert.equal(await picker.inputValue(), faces[2]);
+  await verifyPair(faces[2], initialShape);
   for (const face of faces) {
     await picker.selectOption(face);
     // Changing the face also loads a pair in the previously selected shape.
@@ -45,7 +60,7 @@ async function checkSeals(page, locale, width) {
       selected = shape;
     }
   }
-  assert.equal(pairs.size, 8);
+  assert.equal(pairs.size, 20);
   assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
   if (process.env.SCREENSHOTS) {
     await page.locator("#seals").screenshot({ path: `${process.env.SCREENSHOTS}/seals-${width}-${locale}.png` });
@@ -80,7 +95,7 @@ async function checkSite() {
       for (const locale of ["en", "zh-Hant"]) {
         assert.equal(await page.locator("html").getAttribute("lang"), locale);
         assert.equal(await page.locator("html").evaluate(el => el.scrollWidth), width);
-        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.6.0"]');
+        const source = page.locator('footer a[href="https://github.com/teddashh/pdf-helper/tree/v1.6.1"]');
         assert.equal(await source.textContent(), locale === "en" ? "Source code · AGPL-3.0" : "原始碼 · AGPL-3.0");
         assert.equal(await page.locator("article").count(), TOOLS.length);
         assert.equal(await page.locator("#ps-layout option").count(),25);
