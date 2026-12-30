@@ -59,9 +59,18 @@ Keep the [character map notice](public/studio/vendor/cmaps/LICENSE), [ICC profil
 
 For each upgrade, fetch the pinned npm tarball with `npm pack --ignore-scripts` and compare its SHA-512 integrity to `npm view <package>@<version> dist.integrity`. Update the matching worker and resource files together. Run the export regression for linked appendices and the Studio browser checks in both server and static modes.
 
-## Feature comparisons
+## Jason Tools
 
-[JT Doc Tools 1.18.0 changes](https://github.com/jasoncheng7115/jt-doc-tools/compare/cb41f55b310c8a5252dd6bd42972bcec9fcca599...5ab04431876da69fd7740ad415aeaa85f4d31db7) informed the installed hidden-content scan. [Image inspection](lib/doctools/py/pdf_hidden_images.py) adapts the AGPL path tracking to check repeated placements, clipping paths and form boundaries. The [crop inspector](lib/doctools/py/pdf_crop_audit.py) measures page margins on disposable copies. These findings are advisory. Image removal stays limited to fully hidden resources. A visible-only copy uses the [flattening worker](lib/doctools/py/pdf_flatten.py) adapted from 1.17.97. The existing application owns the queue, accounts and files.
+Thank you to [Jason Tools 文件工具箱 (jt-doc-tools)](https://github.com/jasoncheng7115/jt-doc-tools) for the five tool categories and ideas for several document workflows. PDF Helper also uses two adaptations of its AGPL-3.0 code in the installed **Hidden content scan** tool. Both files retain the upstream references, license identifiers and change notes.
+
+| PDF Helper module | Upstream source | What changed |
+|---|---|---|
+| [Hidden image inspection](lib/doctools/py/pdf_hidden_images.py) | [JT Doc Tools 1.17.97](https://github.com/jasoncheng7115/jt-doc-tools/blob/cb41f55b310c8a5252dd6bd42972bcec9fcca599/app/core/pdf_hidden_images.py) and [1.18.0 clipping changes](https://github.com/jasoncheng7115/jt-doc-tools/compare/cb41f55b310c8a5252dd6bd42972bcec9fcca599...5ab04431876da69fd7740ad415aeaa85f4d31db7) | Made path tracking optional, bounded inspection work and adapted PyMuPDF imports and local file handling. |
+| [Image-only copies](lib/doctools/py/pdf_flatten.py) | [JT Doc Tools 1.17.97](https://github.com/jasoncheng7115/jt-doc-tools/blob/cb41f55b310c8a5252dd6bd42972bcec9fcca599/app/core/pdf_flatten.py) | Added resource limits and adapted PyMuPDF imports and local file handling for page rendering. |
+
+The scanner checks repeated image placements, clipping paths and form boundaries. The [crop inspector](lib/doctools/py/pdf_crop_audit.py) measures page margins on disposable copies. These findings are advisory. Image removal stays limited to fully hidden resources.
+
+## Feature comparisons
 
 [pdfcraft #11418](https://github.com/storytold/pdfcraft/pull/11418) prompted a regression test for stale PDF page thumbnails. Both editing and batch redaction now discard old thumbnail references, including shared references on other pages. Tests reopen the saved document and check both recovered resources and visible artwork. [Stirling-PDF #9209](https://github.com/Stirling-Tools/Stirling-PDF/pull/9209) informed the rotation checks. [BentoPDF #1051](https://github.com/alam00000/bentopdf/pull/1051) was compared with the existing per-page scan repair path.
 
