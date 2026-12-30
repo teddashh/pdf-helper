@@ -2,7 +2,11 @@
 
 [繁體中文](README.zh-TW.md) · [Interactive catalogue](https://teddashh.github.io/pdf-helper/) · [Dependencies and references](UPSTREAMS.md)
 
-Edit PDFs in [Page Studio](https://teddashh.github.io/pdf-helper/). Try the illustrated field guide or drop in your files. The static site reads and writes PDFs in your browser. [Install locally](#installation) to run the 46 document tools, including OCR, forms, stamps, visual comparison and Office conversion.
+Open [Page Studio](https://teddashh.github.io/pdf-helper/) on GitHub Pages to edit PDFs directly in your browser. Try the illustrated field guide or drop in your files. [Install the single-user toolkit](#installation) to run 46 tools locally, including OCR, forms, stamps, visual comparison and Office conversion.
+
+> **Acknowledgments**
+>
+> Thank you to [Jason Tools Document Toolbox](https://github.com/jasoncheng7115/jt-doc-tools) (jt-doc-tools, AGPL-3.0) for sharing the source code. PDF Helper draws on the project's five tool categories and several feature ideas. We adapted its code for hidden image detection and image-only copies in the local **Hidden content scan** tool. Both modules retain their source notices and AGPL-3.0 license. See [UPSTREAMS.md](UPSTREAMS.md#jason-tools) for the original files and our changes.
 
 ![Page Studio showing six illustrated PDF pages, page controls and print settings](docs/studio.png)
 

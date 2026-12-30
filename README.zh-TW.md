@@ -2,7 +2,11 @@
 
 [English](README.md) · [互動展示](https://teddashh.github.io/pdf-helper/) · [上游版本與參考來源](UPSTREAMS.md)
 
-在[頁面工作台](https://teddashh.github.io/pdf-helper/)直接編輯 PDF。可以先試六頁插畫圖鑑，或拖入自己的檔案。靜態展示頁在瀏覽器讀寫 PDF。[安裝本機版](#安裝)後，另可使用 46 項文件工具，包含 OCR、填表、用印、版本比對與 Office 轉檔。
+在 GitHub Pages 開啟[頁面工作台（Page Studio）](https://teddashh.github.io/pdf-helper/)，就能直接在瀏覽器裡編輯 PDF。可以先試六頁插畫圖鑑，或拖入自己的檔案。[本機版](#安裝)是單人使用的工具箱，提供 46 項文件工具，包含 OCR、填表、用印、版本比對與 Office 轉檔。
+
+> **致謝**
+>
+> 感謝 [Jason Tools 文件工具箱](https://github.com/jasoncheng7115/jt-doc-tools)（jt-doc-tools，AGPL-3.0）開放原始碼。PDF 小幫手的五大工具分類與部分功能構想參考了這個專案。本機版「隱藏內容掃描」中的隱藏影像檢查與純影像副本功能，改編自該專案的程式碼。兩個模組均沿用 AGPL-3.0 並保留來源註記，詳見 [UPSTREAMS.md 的改編紀錄](UPSTREAMS.md#jason-tools)。
 
 ![頁面工作台顯示六頁插畫圖鑑、選頁工具與列印設定](docs/studio.zh-TW.png)
 
