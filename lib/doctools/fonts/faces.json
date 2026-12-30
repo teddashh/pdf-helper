@@ -1,0 +1,12 @@
+[
+  {"value":"shuowen","file":"ebas927.ttf","en":"Seal · Shuowen Jiezi","zh":"篆書・全字庫說文解字","blank":"\r0Abcdz\u4e2b\u4e5e\u5018\u5201\u7d0c\u7f5c\u8318\u969e\u9b5b"},
+  {"value":"lxgwseal","file":"LXGWSeal-Regular.ttf","en":"Seal · LXGW Seal","zh":"篆書・霞鶩篆書"},
+  {"value":"jingfeng","file":"JFZSKSealScript-V3.5.ttf","en":"Seal · Jingfeng Zhongshan","zh":"篆書・敬峰中山王篆"},
+  {"value":"bopokai","file":"BopoKai.ttf","en":"Regular · BopoKai","zh":"楷書・波波標楷","blank":"\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\u2061\u2062\u2063\u206a\u206b\u206c\u206d\u206e\u206f\u3164\uffa0"},
+  {"value":"wenkai","file":"LXGWWenKaiTC-Medium.ttf","en":"Regular · LXGW WenKai TC","zh":"楷書・霞鶩文楷 TC","blank":"\u200b"},
+  {"value":"mashan","file":"MaShanZheng-Regular.ttf","en":"Regular · Ma Shan Zheng","zh":"楷書・馬善政毛筆楷書"},
+  {"value":"mobo","file":"MoboLi-Regular.ttf","en":"Clerical style · Mobo Li","zh":"隸意・墨波隸"},
+  {"value":"bakudai","file":"Bakudai-Regular.ttf","en":"Brush · Bakudai","zh":"毛筆・莫大毛筆","blank":"\u0000\t\r\u001d\u007f\u0080\u0387\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\ufb01\ufb02"},
+  {"value":"chenyu","file":"ChenYuluoyan-2.0-Thin.ttf","en":"Handwriting · ChenYuluoyan","zh":"細筆・辰宇落雁體","blank":"\r\u010f"},
+  {"value":"zhimang","file":"ZhiMangXing-Regular.ttf","en":"Running · Zhi Mang Xing","zh":"行書・志莽行書"}
+]

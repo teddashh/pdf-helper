@@ -1,0 +1,4 @@
+# Preserve the exact license files shipped by their authors.
+ARPHICPL.TXT -text -whitespace
+LxgwSeal-OFL.txt -text -whitespace
+Bakudai-OFL.txt -text -whitespace
